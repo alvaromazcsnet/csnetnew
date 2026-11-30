@@ -8,7 +8,9 @@ import { getConfiguration, getList } from '../core/configuration.js';
 import { UserError } from '../core/errors.js';
 import { listOrganisations, resolveOrganisation } from '../core/organisations.js';
 import { proposeReplication } from '../core/replicate.js';
-import { activityTypeChangeInput, changeId, configKey, listChangeInput, replicationInput } from '../core/schemas.js';
+import { activityTypeChangeInput, changeId, configKey, instrumentActiveInput, instrumentSaveInput, instrumentTryInput, listChangeInput, replicationInput } from '../core/schemas.js';
+import { getInstrument, listInstruments, proposeInstrumentActive, proposeInstrumentPublish, proposeInstrumentSave, tryInstrument } from '../core/instruments.js';
+import { exampleInstrument } from '../measure/format.js';
 import { CsnetOAuthProvider, SESSION_COOKIE, WEB_CLIENT_ID } from '../auth/oauthProvider.js';
 
 /** Every state-changing request from the web app carries this header. A cross-site form can't set it. */
@@ -23,7 +25,7 @@ type AuthedRequest = Request & { actor?: Actor; sessionCookie?: string };
 export function apiRouter(db: Db, config: Config, provider: CsnetOAuthProvider): Router {
   const router = Router();
   const previewOptions = { previewMinutes: config.changePreviewMinutes };
-  router.use(express.json({ limit: '128kb' }));
+  router.use(express.json({ limit: '600kb' }));
   router.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
@@ -115,6 +117,40 @@ export function apiRouter(db: Db, config: Config, provider: CsnetOAuthProvider):
       return { organisation: org, events };
     }),
   );
+
+  router.get(
+    '/organisations/:org/instruments',
+    handle(async (req) => {
+      const org = await resolveOrganisation(db, String(req.params.org));
+      return { organisation: org, instruments: await listInstruments(db, org.id) };
+    }),
+  );
+
+  router.get(
+    '/organisations/:org/instruments/:key',
+    handle(async (req) => {
+      const org = await resolveOrganisation(db, String(req.params.org));
+      return { organisation: org, instrument: await getInstrument(db, org.id, configKey.parse(req.params.key)) };
+    }),
+  );
+
+  router.post(
+    '/organisations/:org/instruments/:key/try',
+    handle(async (req) => {
+      const org = await resolveOrganisation(db, String(req.params.org));
+      const input = instrumentTryInput.parse({ ...(req.body as object), organisation: org.slug, key: req.params.key });
+      return tryInstrument(db, org.id, input.key, input.responses, input.version);
+    }),
+  );
+
+  router.get('/instrument-example', handle(async () => ({ definition: exampleInstrument })));
+
+  router.post('/changes/instrument', handle(async (req) => proposeInstrumentSave(db, req.actor!, instrumentSaveInput.parse(req.body), previewOptions)));
+  router.post(
+    '/changes/instrument-publish',
+    handle(async (req) => proposeInstrumentPublish(db, req.actor!, z.object({ organisation: z.string().min(1).max(200), key: configKey }).strict().parse(req.body), previewOptions)),
+  );
+  router.post('/changes/instrument-active', handle(async (req) => proposeInstrumentActive(db, req.actor!, instrumentActiveInput.parse(req.body), previewOptions)));
 
   router.post('/changes/list', handle(async (req) => proposeListChange(db, req.actor!, listChangeInput.parse(req.body), previewOptions)));
   router.post('/changes/activity-type', handle(async (req) => proposeActivityTypeChange(db, req.actor!, activityTypeChangeInput.parse(req.body), previewOptions)));

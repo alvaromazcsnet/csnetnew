@@ -3,6 +3,7 @@ import { withOrganisation } from '../db/db.js';
 import type { Actor } from './actor.js';
 import { savePendingChange, type Preview, type ProposeOptions, type Step } from './changes.js';
 import { findActivityType, findList } from './configuration.js';
+import { findInstrument } from './instruments.js';
 import { invalid, notFound } from './errors.js';
 import { resolveOrganisation, type Organisation } from './organisations.js';
 
@@ -10,7 +11,7 @@ export const MAX_REPLICATION_TARGETS = 20;
 
 export type ReplicationInput = {
   fromOrganisation: string;
-  kind: 'list' | 'activity_type';
+  kind: 'list' | 'activity_type' | 'instrument';
   key: string;
   toOrganisations: string[];
 };
@@ -74,6 +75,28 @@ export async function proposeReplication(db: Db, actor: Actor, input: Replicatio
       const onlyHere = existing.items.filter((i) => i.active && !sourceValues.has(i.value.toLowerCase())).length;
       if (onlyHere > 0) note(target, `${onlyHere} item${onlyHere === 1 ? '' : 's'} only in this organisation, left alone.`);
     }
+  } else if (input.kind === 'instrument') {
+    const instrument = await withOrganisation(db, source.id, (tx) => findInstrument(tx, input.key));
+    if (!instrument) throw notFound(`${source.name} has no instrument "${input.key}".`);
+    if (!instrument.published) throw invalid(`Publish "${instrument.name}" in ${source.name} before copying it.`);
+    sourceName = instrument.name;
+    for (const target of targets) {
+      const existing = await withOrganisation(db, target.id, (tx) => findInstrument(tx, input.key));
+      if (existing) {
+        note(target, `"${existing.name}" already exists here. Left as it is.`);
+        continue;
+      }
+      steps.push({
+        orgId: target.id,
+        orgName: target.name,
+        op: 'create_instrument',
+        key: instrument.key,
+        name: instrument.name,
+        definition: instrument.published,
+        summary: [`Version ${instrument.publishedVersion} from ${source.name}, as a draft to review and publish`],
+      });
+      if (instrument.published.licence?.status === 'licensed') note(target, `Licensed instrument: only use it if ${target.name} holds a licence to use it electronically.`);
+    }
   } else {
     const type = await withOrganisation(db, source.id, (tx) => findActivityType(tx, input.key));
     if (!type) throw notFound(`${source.name} has no activity type "${input.key}".`);
@@ -90,7 +113,7 @@ export async function proposeReplication(db: Db, actor: Actor, input: Replicatio
     }
   }
 
-  const what = input.kind === 'list' ? `the list "${sourceName}"` : `the activity type "${sourceName}"`;
+  const what = { list: 'the list', activity_type: 'the activity type', instrument: 'the instrument' }[input.kind] + ` "${sourceName}"`;
   return savePendingChange(db, actor, 'replication', `Copy ${what} from ${source.name} to ${targets.map((t) => t.name).join(', ')}`, steps, notes, options);
 }
 

@@ -24,11 +24,18 @@ describe('MCP tools, through the official MCP client', () => {
       'csnet_apply_change',
       'csnet_cancel_change',
       'csnet_get_configuration',
+      'csnet_get_instrument',
       'csnet_get_list',
+      'csnet_instrument_format',
+      'csnet_list_instruments',
       'csnet_list_organisations',
       'csnet_propose_activity_type_change',
+      'csnet_propose_instrument',
+      'csnet_propose_instrument_active',
+      'csnet_propose_instrument_publish',
       'csnet_propose_list_change',
       'csnet_propose_replication',
+      'csnet_try_instrument',
       'csnet_whoami',
     ]);
     expect(byName.csnet_get_list!.annotations?.readOnlyHint).toBe(true);

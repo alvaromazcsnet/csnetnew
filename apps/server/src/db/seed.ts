@@ -1,5 +1,6 @@
 import type { Db } from './db.js';
 import { withOrganisation } from './db.js';
+import { exampleInstrument } from '../measure/format.js';
 
 /**
  * Made-up demo data for development and tests. Never loaded in production (see config.ts).
@@ -56,7 +57,17 @@ export async function seedDemoData(db: Db): Promise<void> {
     });
   }
 
-  await withOrganisation(db, ids.template!, (tx) =>
-    tx.query(`insert into activity_types (org_id, key, name, description) values ($1, 'financial_counselling', 'Financial Counselling', null)`, [ids.template!]),
-  );
+  await withOrganisation(db, ids.template!, async (tx) => {
+    await tx.query(`insert into activity_types (org_id, key, name, description) values ($1, 'financial_counselling', 'Financial Counselling', null)`, [ids.template!]);
+    // A made-up example instrument, published as version 1.
+    const definition = JSON.stringify(exampleInstrument);
+    const [instrument] = await tx.query<{ id: string }>(
+      `insert into measure_instruments (org_id, key, name, draft, published_version) values ($1, 'weekly_wellbeing_check', $2, $3, 1) returning id`,
+      [ids.template!, exampleInstrument.name, definition],
+    );
+    await tx.query(
+      `insert into measure_instrument_versions (org_id, instrument_id, version, definition, published_by) values ($1, $2, 1, $3, 'demo data')`,
+      [ids.template!, instrument!.id, definition],
+    );
+  });
 }

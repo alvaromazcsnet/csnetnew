@@ -235,6 +235,53 @@ create table web_sessions (
 create index web_sessions_staff on web_sessions (staff_id);
 `,
   },
+  {
+    id: '003_measure_instruments',
+    sql: /* sql */ `
+-- Measurement instruments (definition format csnet-measure/1). Each organisation has its own copies.
+-- The draft is the working copy; publishing freezes it as a numbered version that results will point at.
+create table measure_instruments (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references organisations (id),
+  key text not null check (key ~ '^[a-z][a-z0-9_]{1,59}$'),
+  name text not null check (length(name) between 1 and 200),
+  licence_status text not null default 'own' check (licence_status in ('public-domain', 'permission', 'licensed', 'own')),
+  draft jsonb not null,
+  draft_version integer not null default 1,
+  published_version integer,
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (org_id, key),
+  unique (org_id, id)
+);
+
+create table measure_instrument_versions (
+  org_id uuid not null,
+  instrument_id uuid not null,
+  version integer not null check (version > 0),
+  definition jsonb not null,
+  published_at timestamptz not null default now(),
+  published_by text not null,
+  primary key (instrument_id, version),
+  foreign key (org_id, instrument_id) references measure_instruments (org_id, id)
+);
+
+alter table measure_instruments enable row level security;
+alter table measure_instruments force row level security;
+create policy organisation_only on measure_instruments
+  using (org_id = current_org_id()) with check (org_id = current_org_id());
+
+alter table measure_instrument_versions enable row level security;
+alter table measure_instrument_versions force row level security;
+create policy organisation_only on measure_instrument_versions
+  using (org_id = current_org_id()) with check (org_id = current_org_id());
+
+grant select, insert, update on measure_instruments to csnet_app;
+-- Published versions never change.
+grant select, insert on measure_instrument_versions to csnet_app;
+`,
+  },
 ];
 
 export async function migrate(db: Db): Promise<string[]> {

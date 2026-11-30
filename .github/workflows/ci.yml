@@ -93,4 +93,4 @@ jobs:
         working-directory: apps/server
         env:
           TEST_DATABASE_URL: postgres://app_owner:ci-only-password@localhost:5432/csnet2_test
-        run: npx vitest run test/database.test.ts test/changes.test.ts test/replicate.test.ts --no-file-parallelism
+        run: npx vitest run test/database.test.ts test/changes.test.ts test/replicate.test.ts test/instruments.test.ts --no-file-parallelism

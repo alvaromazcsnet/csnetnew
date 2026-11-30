@@ -5,6 +5,7 @@ import { audit } from './audit.js';
 import { findActivityType, findList } from './configuration.js';
 import { conflict, expired, forbidden, invalid, notFound, UserError } from './errors.js';
 import { resolveOrganisation, type Organisation } from './organisations.js';
+import type { Definition } from '../measure/engine.js';
 
 /**
  * Every configuration change happens in two steps:
@@ -25,6 +26,10 @@ export type Step = { orgId: string; orgName: string } & (
   | { op: 'update_list_item'; listKey: string; itemId: string; value: string; expectedVersion: number; before: ItemFields; after: ItemFields }
   | { op: 'create_activity_type'; key: string; name: string; description: string | null; active: boolean }
   | { op: 'update_activity_type'; key: string; id: string; expectedVersion: number; before: ActivityTypeFields; after: ActivityTypeFields }
+  | { op: 'create_instrument'; key: string; name: string; definition: Definition; summary: string[] }
+  | { op: 'update_instrument'; key: string; id: string; expectedDraftVersion: number; before: Definition; after: Definition; summary: string[] }
+  | { op: 'publish_instrument'; key: string; id: string; expectedDraftVersion: number; version: number; definition: Definition; summary: string[] }
+  | { op: 'set_instrument_active'; key: string; id: string; expectedDraftVersion: number; before: { active: boolean }; after: { active: boolean } }
 );
 
 export type Preview = {
@@ -228,6 +233,7 @@ export async function applyChange(db: Db, actor: Actor, changeId: string): Promi
     const result = await db.transaction(async (tx) => {
       const change = await lockChange(tx, actor, changeId);
       const steps = change.steps;
+      await tx.query(`select set_config('app.actor', $1, true)`, [actor.email]);
       for (const step of steps) {
         await inOrganisation(tx, step.orgId, () => runStep(tx, step));
         await audit(tx, {
@@ -350,6 +356,43 @@ async function runStep(tx: Sql, step: Step): Promise<void> {
       if (rows.length === 0) throw changedSince(`The activity type "${step.key}"`);
       return;
     }
+    case 'create_instrument': {
+      await tx.query(
+        `insert into measure_instruments (org_id, key, name, licence_status, draft) values ($1, $2, $3, $4, $5)`,
+        [step.orgId, step.key, step.name, step.definition.licence?.status ?? 'own', JSON.stringify(step.definition)],
+      );
+      return;
+    }
+    case 'update_instrument': {
+      const rows = await tx.query(
+        `update measure_instruments set draft = $3, name = $4, licence_status = $5, draft_version = draft_version + 1, updated_at = now()
+         where id = $1 and draft_version = $2 returning id`,
+        [step.id, step.expectedDraftVersion, JSON.stringify(step.after), step.after.name, step.after.licence?.status ?? 'own'],
+      );
+      if (rows.length === 0) throw changedSince(`The instrument "${step.key}"`);
+      return;
+    }
+    case 'publish_instrument': {
+      const rows = await tx.query(
+        `update measure_instruments set published_version = $3, updated_at = now()
+         where id = $1 and draft_version = $2 and coalesce(published_version, 0) = $3 - 1 returning id`,
+        [step.id, step.expectedDraftVersion, step.version],
+      );
+      if (rows.length === 0) throw changedSince(`The instrument "${step.key}"`);
+      await tx.query(
+        `insert into measure_instrument_versions (org_id, instrument_id, version, definition, published_by) values ($1, $2, $3, $4, current_setting('app.actor', true))`,
+        [step.orgId, step.id, step.version, JSON.stringify(step.definition)],
+      );
+      return;
+    }
+    case 'set_instrument_active': {
+      const rows = await tx.query(
+        `update measure_instruments set active = $3, draft_version = draft_version + 1, updated_at = now() where id = $1 and draft_version = $2 returning id`,
+        [step.id, step.expectedDraftVersion, step.after.active],
+      );
+      if (rows.length === 0) throw changedSince(`The instrument "${step.key}"`);
+      return;
+    }
   }
 }
 
@@ -367,10 +410,19 @@ function describe(step: Step): PreviewLine {
       return { action: 'Create activity type', target: step.key, after: { name: step.name, description: step.description, active: step.active } };
     case 'update_activity_type':
       return { action: 'Update activity type', target: step.key, before: step.before, after: step.after };
+    case 'create_instrument':
+      return { action: 'Create instrument (draft)', target: step.key, after: { name: step.name, changes: step.summary.join('; ') } };
+    case 'update_instrument':
+      return { action: 'Update instrument draft', target: step.key, after: { changes: step.summary.join('; ') } };
+    case 'publish_instrument':
+      return { action: `Publish version ${step.version}`, target: step.key, after: { changes: step.summary.join('; ') } };
+    case 'set_instrument_active':
+      return { action: step.after.active ? 'Switch on instrument' : 'Switch off instrument', target: step.key, before: step.before, after: step.after };
   }
 }
 
 function targetType(step: Step): string {
+  if (step.op.endsWith('instrument')) return 'instrument';
   return step.op.endsWith('list_item') ? 'list_item' : step.op.endsWith('list') ? 'list' : 'activity_type';
 }
 
@@ -380,6 +432,10 @@ function targetId(step: Step): string {
     case 'update_list':
     case 'create_activity_type':
     case 'update_activity_type':
+    case 'create_instrument':
+    case 'update_instrument':
+    case 'publish_instrument':
+    case 'set_instrument_active':
       return step.key;
     case 'add_list_item':
     case 'update_list_item':

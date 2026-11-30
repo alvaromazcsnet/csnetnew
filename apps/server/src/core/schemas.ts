@@ -34,7 +34,7 @@ export const activityTypeChangeShape = {
 
 export const replicationShape = {
   fromOrganisation: organisationRef.describe('The organisation to copy from'),
-  kind: z.enum(['list', 'activity_type']),
+  kind: z.enum(['list', 'activity_type', 'instrument']),
   key: configKey,
   toOrganisations: z.array(organisationRef).min(1).max(MAX_REPLICATION_TARGETS),
 };
@@ -42,3 +42,19 @@ export const replicationShape = {
 export const listChangeInput = z.object(listChangeShape).strict();
 export const activityTypeChangeInput = z.object(activityTypeChangeShape).strict();
 export const replicationInput = z.object(replicationShape).strict();
+
+export const instrumentSaveShape = {
+  organisation: organisationRef,
+  definition: z.record(z.string(), z.unknown()).describe('The whole instrument in the csnet-measure/1 format (see csnet_instrument_format).'),
+  key: configKey.optional().describe("CSnet key for the instrument. Defaults to one made from the definition's id."),
+};
+export const instrumentKeyShape = { organisation: organisationRef, key: configKey.describe('The instrument key') };
+export const instrumentActiveShape = { ...instrumentKeyShape, active: z.boolean() };
+export const instrumentTryShape = {
+  ...instrumentKeyShape,
+  responses: z.record(z.string(), z.unknown()).describe('Answers by question id, for example {"q1": 2, "q2": 0}'),
+  version: z.enum(['draft', 'published']).default('draft'),
+};
+export const instrumentSaveInput = z.object(instrumentSaveShape).strict();
+export const instrumentActiveInput = z.object(instrumentActiveShape).strict();
+export const instrumentTryInput = z.object(instrumentTryShape).strict();
