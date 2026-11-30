@@ -41,6 +41,17 @@ export function createApp(config: Config, db: Db): App {
   });
   app.use(cookieParser());
 
+  // Housekeeping: at most once an hour, remove finished sign-ins, codes and tokens. Triggered by traffic rather than a
+  // timer, so it also runs on Lambda, where nothing runs between requests.
+  let lastPrune = 0;
+  app.use((_req, _res, next) => {
+    if (Date.now() - lastPrune > 60 * 60 * 1000) {
+      lastPrune = Date.now();
+      void provider.prune().catch((e: Error) => log({ type: 'error', where: 'prune', message: e.message }));
+    }
+    next();
+  });
+
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', version: SERVER_VERSION });
   });

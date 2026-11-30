@@ -1,0 +1,54 @@
+name: Deploy to dev
+
+# Runs after CI passes on main, or by hand. Needs the repository variables AWS_DEPLOY_ROLE_ARN, ECR_REPOSITORY_URL
+# and LAMBDA_FUNCTION_NAME (Terraform outputs; see infra/README.md). Without them it skips cleanly.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ vars.AWS_DEPLOY_ROLE_ARN != '' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: dev
+    env:
+      AWS_REGION: ap-southeast-2
+      IMAGE_TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-southeast-2
+      - uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push the image
+        run: |
+          docker build -f apps/server/Dockerfile.lambda -t "${{ vars.ECR_REPOSITORY_URL }}:$IMAGE_TAG" .
+          docker push "${{ vars.ECR_REPOSITORY_URL }}:$IMAGE_TAG"
+      - name: Point the function at the new image
+        run: |
+          aws lambda update-function-code --function-name "${{ vars.LAMBDA_FUNCTION_NAME }}" --image-uri "${{ vars.ECR_REPOSITORY_URL }}:$IMAGE_TAG" > /dev/null
+          aws lambda wait function-updated-v2 --function-name "${{ vars.LAMBDA_FUNCTION_NAME }}"
+      - name: Check it's answering
+        run: |
+          url="${{ vars.DEV_URL }}"
+          if [ -z "$url" ]; then echo "DEV_URL not set; skipping the check"; exit 0; fi
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS "$url/health"; then exit 0; fi
+            sleep 10
+          done
+          echo "The app didn't answer /health after deploying" && exit 1

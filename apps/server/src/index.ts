@@ -4,14 +4,15 @@ import { log } from './core/audit.js';
 import { createPgDb, createPgliteDb } from './db/db.js';
 import { migrate } from './db/migrations.js';
 import { seedDemoData } from './db/seed.js';
+import { resolveSecrets } from './secrets.js';
 
-const config = loadConfig();
-const db = config.databaseUrl ? createPgDb(config.databaseUrl) : await createPgliteDb(config.pgliteDataDir);
+const config = loadConfig(await resolveSecrets(process.env));
+const db = config.databaseUrl ? createPgDb(config.databaseUrl, config.dbPoolMax) : await createPgliteDb(config.pgliteDataDir);
 const ran = await migrate(db);
 if (ran.length > 0) log({ type: 'startup', migrations: ran });
 if (config.seedDemoData) await seedDemoData(db);
 
-const { app, provider } = createApp(config, db);
+const { app } = createApp(config, db);
 const server = app.listen(config.port, () => {
   log({
     type: 'startup',
@@ -23,9 +24,6 @@ const server = app.listen(config.port, () => {
   });
 });
 
-// Housekeeping: remove finished sign-ins, codes and tokens every hour.
-const prune = setInterval(() => void provider.prune().catch((e: Error) => log({ type: 'error', where: 'prune', message: e.message })), 60 * 60 * 1000);
-prune.unref();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {

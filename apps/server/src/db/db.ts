@@ -42,8 +42,8 @@ export function withOrganisation<T>(db: Db, organisationId: string, fn: (tx: Sql
 }
 
 /** Production and dev against a real Postgres. */
-export function createPgDb(connectionString: string): Db {
-  const pool = new pg.Pool({ connectionString, max: 5 });
+export function createPgDb(connectionString: string, max = 5): Db {
+  const pool = new pg.Pool({ connectionString, max, idleTimeoutMillis: 30_000 });
   return {
     async query(text, params) {
       const result = await pool.query(text, params as unknown[]);

@@ -6,6 +6,10 @@ import { z } from 'zod';
  */
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  /** Which deployment this is. Demo data is allowed on dev and uat, never on production. */
+  APP_ENVIRONMENT: z.enum(['local', 'dev', 'uat', 'production']).optional(),
+  /** Database connections per server instance. Keep it small on Lambda, where every instance has its own pool. */
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(5),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
 
   /** The address people and MCP clients use to reach this server, for example https://api.dev.csnet2.example. */
@@ -42,6 +46,8 @@ const schema = z.object({
 
 export type Config = {
   nodeEnv: 'development' | 'test' | 'production';
+  appEnvironment: 'local' | 'dev' | 'uat' | 'production';
+  dbPoolMax: number;
   port: number;
   publicBaseUrl: URL;
   databaseUrl?: string;
@@ -82,6 +88,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 
   const config: Config = {
     nodeEnv: e.NODE_ENV,
+    // Fails safe: a production build that doesn't say which deployment it is counts as production.
+    appEnvironment: e.APP_ENVIRONMENT ?? (e.NODE_ENV === 'production' ? 'production' : 'local'),
+    dbPoolMax: e.DB_POOL_MAX,
     port: e.PORT,
     publicBaseUrl: new URL(e.PUBLIC_BASE_URL.replace(/\/+$/, '')),
     databaseUrl: e.DATABASE_URL || undefined,
@@ -118,7 +127,7 @@ export function checkSafety(config: Config): void {
     if (!config.databaseUrl) problems.push('DATABASE_URL is required');
     if (!config.entra) problems.push('Microsoft sign-in (ENTRA_*) is required');
     if (config.devSignIn) problems.push('DEV_SIGNIN must be false');
-    if (config.seedDemoData) problems.push('SEED_DEMO_DATA must be false');
+    if (config.seedDemoData && config.appEnvironment === 'production') problems.push('SEED_DEMO_DATA must be false');
     if (problems.length > 0) {
       throw new Error(`Refusing to start in production: ${problems.join('; ')}.`);
     }

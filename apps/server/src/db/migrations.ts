@@ -1,4 +1,4 @@
-import type { Db } from './db.js';
+import type { Db, Sql } from './db.js';
 
 /**
  * Database migrations, applied in order and recorded in schema_migrations. Never edit one that has shipped:
@@ -238,20 +238,64 @@ create index web_sessions_staff on web_sessions (staff_id);
 ];
 
 export async function migrate(db: Db): Promise<string[]> {
-  await db.exec(`create table if not exists schema_migrations (id text primary key, applied_at timestamptz not null default now())`);
-  const applied = new Set((await db.query<{ id: string }>('select id from schema_migrations')).map((r) => r.id));
-  const ran: string[] = [];
-  for (const migration of migrations) {
-    if (applied.has(migration.id)) continue;
-    if (!/^[0-9]{3}_[a-z0-9_]+$/.test(migration.id)) throw new Error(`Bad migration id ${migration.id}`);
-    // One transaction per migration. The id is a constant from this file, checked above.
-    try {
-      await db.exec(`begin;\n${migration.sql}\ninsert into schema_migrations (id) values ('${migration.id}');\ncommit;`);
-    } catch (error) {
-      await db.exec('rollback').catch(() => undefined);
-      throw error;
+  // Several server instances can start at once (Lambda); a transaction-level advisory lock lets one migrate at a time.
+  return db.transaction(async (tx) => {
+    await tx.query('select pg_advisory_xact_lock(7316420021)');
+    await tx.query(`create table if not exists schema_migrations (id text primary key, applied_at timestamptz not null default now())`);
+    const applied = new Set((await tx.query<{ id: string }>('select id from schema_migrations')).map((r) => r.id));
+    const ran: string[] = [];
+    for (const migration of migrations) {
+      if (applied.has(migration.id)) continue;
+      if (!/^[0-9]{3}_[a-z0-9_]+$/.test(migration.id)) throw new Error(`Bad migration id ${migration.id}`);
+      await runScript(tx, migration.sql);
+      await tx.query('insert into schema_migrations (id) values ($1)', [migration.id]);
+      ran.push(migration.id);
     }
-    ran.push(migration.id);
+    return ran;
+  });
+}
+
+/** Runs a multi-statement script inside the current transaction (the extended query protocol allows one statement per query). */
+async function runScript(tx: Sql, script: string): Promise<void> {
+  for (const statement of splitStatements(script)) await tx.query(statement);
+}
+
+/** Splits SQL on semicolons outside quotes, dollar-quoted bodies and comments. Enough for this file's migrations. */
+export function splitStatements(script: string): string[] {
+  const out: string[] = [];
+  let current = '';
+  let i = 0;
+  while (i < script.length) {
+    const rest = script.slice(i);
+    const dollar = /^\$[A-Za-z_]*\$/.exec(rest);
+    if (rest.startsWith('--')) {
+      const end = script.indexOf('\n', i);
+      i = end === -1 ? script.length : end;
+      continue;
+    }
+    if (dollar) {
+      const end = script.indexOf(dollar[0], i + dollar[0].length);
+      const stop = end === -1 ? script.length : end + dollar[0].length;
+      current += script.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    if (script[i] === "'") {
+      let j = i + 1;
+      while (j < script.length && !(script[j] === "'" && script[j + 1] !== "'")) j += script[j] === "'" ? 2 : 1;
+      current += script.slice(i, j + 1);
+      i = j + 1;
+      continue;
+    }
+    if (script[i] === ';') {
+      if (current.trim()) out.push(current.trim());
+      current = '';
+      i++;
+      continue;
+    }
+    current += script[i];
+    i++;
   }
-  return ran;
+  if (current.trim()) out.push(current.trim());
+  return out;
 }

@@ -19,6 +19,11 @@ describe('startup safety rules', () => {
     expect(() => loadConfig({ ...production, ...change })).toThrow(message);
   });
 
+  it('allows demo data on the dev and uat deployments only', () => {
+    expect(() => loadConfig({ ...production, APP_ENVIRONMENT: 'dev', SEED_DEMO_DATA: 'true' })).not.toThrow();
+    expect(() => loadConfig({ ...production, APP_ENVIRONMENT: 'production', SEED_DEMO_DATA: 'true' })).toThrow(/SEED_DEMO_DATA/);
+  });
+
   it('refuses half-configured Microsoft sign-in', () => {
     expect(() => loadConfig({ DEV_SIGNIN: 'true', ENTRA_TENANT_ID: 't' })).toThrow(/all of ENTRA/);
   });

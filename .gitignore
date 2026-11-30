@@ -8,3 +8,8 @@ coverage/
 *.log
 test-results/
 playwright-report/
+terraform.tfvars
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl.bak
