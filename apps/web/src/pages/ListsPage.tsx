@@ -341,16 +341,17 @@ function NewList({ configuration, onChanged }: { configuration: Configuration; o
           type="text"
           required
           pattern="[a-z][a-z0-9_]{1,59}"
+          aria-describedby="key-hint"
           value={listKey}
           onChange={(e) => {
             setKey(e.target.value);
             setKeyTouched(true);
           }}
         />
-        <span className="small muted" style={{ fontWeight: 400 }}>
-          Used by reports and integrations. Lowercase letters, numbers and underscores. It can't be changed later.
-        </span>
       </label>
+      <p id="key-hint" className="small muted" style={{ marginTop: -10 }}>
+        Used by reports and integrations. Lowercase letters, numbers and underscores. It can't be changed later.
+      </p>
       <label>
         Description (optional)
         <input type="text" value={description} onChange={(e) => setDescription(e.target.value)} />

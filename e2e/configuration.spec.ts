@@ -61,7 +61,9 @@ test('creates a new list', async ({ page }, info) => {
   await signIn(page);
   await openOrganisation(page, 'Northside Youth Service (test)');
   await page.getByRole('link', { name: 'New list' }).click();
-  await page.getByLabel('Name').fill(name);
+  await expect(page.getByRole('heading', { name: 'New list' })).toBeVisible();
+  await page.getByLabel('Name', { exact: true }).fill(name);
+  await expect(page.getByLabel('Key', { exact: true })).not.toHaveValue('');
   await page.getByLabel('Items, one per line').fill('Renting\nOwn home\nTemporary accommodation');
   await page.getByRole('button', { name: 'Review new list' }).click();
 
