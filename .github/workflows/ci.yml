@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Typecheck, test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm install -g npm@11.21.3
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+
+  postgres:
+    name: Database tests on real Postgres
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci_owner
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: csnet2_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ci_owner" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm install -g npm@11.21.3
+      - run: npm ci
+      # The service's POSTGRES_USER is a superuser. Run as a separate, non-superuser owner, like a managed database,
+      # so row-level security is tested as it will apply in production.
+      - name: Create a non-superuser owner
+        run: |
+          PGPASSWORD=ci-only-password psql -h localhost -U ci_owner -d csnet2_test -c "create role app_owner login password 'ci-only-password' createrole"
+          PGPASSWORD=ci-only-password psql -h localhost -U ci_owner -d csnet2_test -c "alter database csnet2_test owner to app_owner"
+          PGPASSWORD=ci-only-password psql -h localhost -U ci_owner -d csnet2_test -c "alter schema public owner to app_owner"
+      - name: Database tests
+        working-directory: apps/server
+        env:
+          TEST_DATABASE_URL: postgres://app_owner:ci-only-password@localhost:5432/csnet2_test
+        run: npx vitest run test/database.test.ts test/changes.test.ts test/replicate.test.ts --no-file-parallelism

@@ -1,0 +1,17 @@
+{
+  "name": "csnet-2",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run test --workspaces",
+    "dev": "npm run dev -w @csnet2/server"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "npm@11.21.3"
+}
