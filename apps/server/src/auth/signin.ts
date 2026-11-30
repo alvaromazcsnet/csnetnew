@@ -5,7 +5,7 @@ import { demo } from '../db/seed.js';
 import { audit } from '../core/audit.js';
 import { upsertStaff } from '../core/staff.js';
 import { EntraSignIn, SignInRefused } from './entra.js';
-import { CsnetOAuthProvider, SIGNIN_COOKIE, type Signin } from './oauthProvider.js';
+import { CsnetOAuthProvider, SIGNIN_COOKIE, WEB_CLIENT_ID, type Signin } from './oauthProvider.js';
 
 /**
  * The pages between "Connect" in an MCP client and the code going back to it:
@@ -37,9 +37,16 @@ export function signinRouter(db: Db, config: Config, provider: CsnetOAuthProvide
     const requestId = String(req.query.request ?? '');
     const signin = await provider.findSignin(requestId, cookie(req));
     if (!signin) return expiredPage(res);
+    const isWebApp = signin.client_id === WEB_CLIENT_ID;
     const client = await provider.clientsStore.getClient(signin.client_id);
     const appName = client?.client_name ?? 'An app';
     const returnTo = new URL(signin.redirect_uri).origin;
+    const intro = isWebApp
+      ? `<h1>Sign in to CSnet 2.0</h1><p>For CSnet staff setting up client organisations.</p>`
+      : `<h1>Connect to CSnet 2.0</h1>
+       <p><b>${enc(appName)}</b> wants to work on CSnet configuration as you: view and change organisations' lists and activity types.
+       Every change is shown to you first and recorded.</p>
+       <p class="muted">It will return to <code>${enc(returnTo)}</code>.</p>`;
 
     const microsoft = entra
       ? `<a class="button primary" href="/signin/microsoft?request=${enc(requestId)}">Continue with Microsoft</a>`
@@ -57,10 +64,7 @@ export function signinRouter(db: Db, config: Config, provider: CsnetOAuthProvide
     page(
       res,
       200,
-      `<h1>Connect to CSnet 2.0</h1>
-       <p><b>${enc(appName)}</b> wants to work on CSnet configuration as you: view and change organisations' lists and activity types.
-       Every change is shown to you first and recorded.</p>
-       <p class="muted">It will return to <code>${enc(returnTo)}</code>.</p>
+      `${intro}
        ${microsoft}${dev}
        <form method="post" action="/signin/cancel"><input type="hidden" name="request" value="${enc(requestId)}"><button class="link">Cancel</button></form>`,
     );
@@ -98,7 +102,7 @@ export function signinRouter(db: Db, config: Config, provider: CsnetOAuthProvide
       const identity = await entra.finish(code, signin.provider_verifier, signin.provider_nonce);
       const staff = await upsertStaff(db, identity.subject, identity.email, identity.displayName);
       await audit(db, { action: 'signin', outcome: 'ok', actor: { subject: staff.subject, email: staff.email, clientId: signin.client_id }, detail: { method: 'microsoft' } });
-      res.redirect(302, await provider.completeSignin(signin, staff));
+      res.redirect(302, await provider.completeSignin(signin, staff, res));
     } catch (error) {
       await refuse(db, signin, error);
       page(res, 403, `<h1>Can't sign in</h1><p>${enc(publicMessage(error))}</p>`);
@@ -114,7 +118,7 @@ export function signinRouter(db: Db, config: Config, provider: CsnetOAuthProvide
     if (!account) return page(res, 400, '<h1>Unknown test account</h1>');
     const staff = await upsertStaff(db, `dev:${account.key}`, account.email, account.displayName);
     await audit(db, { action: 'signin', outcome: 'ok', actor: { subject: staff.subject, email: staff.email, clientId: signin.client_id }, detail: { method: 'development' } });
-    res.redirect(302, await provider.completeSignin(signin, staff));
+    res.redirect(302, await provider.completeSignin(signin, staff, res));
   });
 
   router.post('/signin/cancel', async (req, res) => {

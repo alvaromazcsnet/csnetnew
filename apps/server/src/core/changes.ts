@@ -53,8 +53,10 @@ export type ListChangeInput = {
 
 export async function proposeListChange(db: Db, actor: Actor, input: ListChangeInput, options: ProposeOptions): Promise<Preview> {
   const org = await resolveOrganisation(db, input.organisation);
+  let listTitle = input.listKey;
   const steps = await withOrganisation(db, org.id, async (tx) => {
     const list = await findList(tx, input.listKey);
+    if (list) listTitle = list.name;
     const base = { orgId: org.id, orgName: org.name };
     const out: Step[] = [];
     const addItems = input.addItems ?? [];
@@ -98,7 +100,7 @@ export async function proposeListChange(db: Db, actor: Actor, input: ListChangeI
     let nextSort = Math.max(0, ...list.items.map((i) => i.sortOrder)) + 10;
     for (const item of addItems) {
       if (byValue.has(item.value.toLowerCase())) {
-        throw invalid(`"${list.name}" already has an item "${item.value}". Use updateItems to change it.`);
+        throw invalid(`"${list.name}" already has an item "${item.value}". Change that item instead of adding it again.`);
       }
       out.push({ ...base, op: 'add_list_item', listKey: list.key, listId: list.id, value: item.value, label: item.label, sortOrder: item.sortOrder ?? nextSort });
       nextSort += 10;
@@ -106,7 +108,7 @@ export async function proposeListChange(db: Db, actor: Actor, input: ListChangeI
 
     for (const change of updateItems) {
       const item = byValue.get(change.value.toLowerCase());
-      if (!item) throw invalid(`"${list.name}" has no item "${change.value}". Use addItems to add it.`);
+      if (!item) throw invalid(`"${list.name}" has no item "${change.value}". Add it as a new item instead.`);
       const before: ItemFields = { label: item.label, sortOrder: item.sortOrder, active: item.active };
       const next: ItemFields = {
         label: change.label ?? item.label,
@@ -121,7 +123,9 @@ export async function proposeListChange(db: Db, actor: Actor, input: ListChangeI
   });
 
   if (steps.length === 0) throw invalid('Nothing would change: the list already looks like that.');
-  return savePendingChange(db, actor, 'list', `Change list "${input.listKey}" in ${org.name}`, steps, new Map(), options);
+  const first = steps[0]!;
+  const title = first.op === 'create_list' ? `Create the list "${first.name}"` : `Change the list "${listTitle}"`;
+  return savePendingChange(db, actor, 'list', `${title} in ${org.name}`, steps, new Map(), options);
 }
 
 // ---------- activity types ----------
@@ -136,8 +140,10 @@ export type ActivityTypeChangeInput = {
 
 export async function proposeActivityTypeChange(db: Db, actor: Actor, input: ActivityTypeChangeInput, options: ProposeOptions): Promise<Preview> {
   const org = await resolveOrganisation(db, input.organisation);
+  let typeTitle = input.name ?? input.key;
   const steps = await withOrganisation(db, org.id, async (tx) => {
     const existing = await findActivityType(tx, input.key);
+    if (existing) typeTitle = existing.name;
     const base = { orgId: org.id, orgName: org.name };
     if (!existing) {
       if (!input.name) throw invalid(`There's no activity type "${input.key}" in ${org.name} yet. Give a name to create it.`);
@@ -154,7 +160,8 @@ export async function proposeActivityTypeChange(db: Db, actor: Actor, input: Act
   });
 
   if (steps.length === 0) throw invalid('Nothing would change: the activity type already looks like that.');
-  return savePendingChange(db, actor, 'activity_type', `Change activity type "${input.key}" in ${org.name}`, steps, new Map(), options);
+  const verb = steps[0]!.op === 'create_activity_type' ? 'Create' : 'Change';
+  return savePendingChange(db, actor, 'activity_type', `${verb} the activity type "${typeTitle}" in ${org.name}`, steps, new Map(), options);
 }
 
 // ---------- saving, applying, cancelling ----------

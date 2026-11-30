@@ -29,12 +29,14 @@ export async function proposeReplication(db: Db, actor: Actor, input: Replicatio
   const source = await resolveOrganisation(db, input.fromOrganisation);
   const targets = await resolveTargets(db, source, input.toOrganisations);
   const steps: Step[] = [];
+  let sourceName = input.key;
   const notes = new Map<string, string[]>();
   const note = (org: Organisation, text: string) => notes.set(org.name, [...(notes.get(org.name) ?? []), text]);
 
   if (input.kind === 'list') {
     const list = await withOrganisation(db, source.id, (tx) => findList(tx, input.key));
     if (!list) throw notFound(`${source.name} has no list "${input.key}".`);
+    sourceName = list.name;
     const items = list.items.filter((i) => i.active);
 
     for (const target of targets) {
@@ -75,19 +77,20 @@ export async function proposeReplication(db: Db, actor: Actor, input: Replicatio
   } else {
     const type = await withOrganisation(db, source.id, (tx) => findActivityType(tx, input.key));
     if (!type) throw notFound(`${source.name} has no activity type "${input.key}".`);
+    sourceName = type.name;
     for (const target of targets) {
       const existing = await withOrganisation(db, target.id, (tx) => findActivityType(tx, input.key));
       if (!existing) {
         steps.push({ orgId: target.id, orgName: target.name, op: 'create_activity_type', key: type.key, name: type.name, description: type.description, active: type.active });
       } else if (existing.name !== type.name || existing.description !== type.description || existing.active !== type.active) {
-        note(target, `"${input.key}" already exists here with different details. Left as it is.`);
+        note(target, `"${existing.name}" already exists here with different details. Left as it is.`);
       } else {
-        note(target, `"${input.key}" is already the same here.`);
+        note(target, `"${existing.name}" is already the same here.`);
       }
     }
   }
 
-  const what = input.kind === 'list' ? `list "${input.key}"` : `activity type "${input.key}"`;
+  const what = input.kind === 'list' ? `the list "${sourceName}"` : `the activity type "${sourceName}"`;
   return savePendingChange(db, actor, 'replication', `Copy ${what} from ${source.name} to ${targets.map((t) => t.name).join(', ')}`, steps, notes, options);
 }
 

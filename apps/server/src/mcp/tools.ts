@@ -10,15 +10,9 @@ import { getConfiguration, getList } from '../core/configuration.js';
 import { UserError } from '../core/errors.js';
 import { listOrganisations, resolveOrganisation } from '../core/organisations.js';
 import { MAX_REPLICATION_TARGETS, proposeReplication } from '../core/replicate.js';
+import { activityTypeChangeShape, changeId, configKey as key, listChangeShape, organisationRef as organisation, replicationShape } from '../core/schemas.js';
 
 export const SERVER_VERSION = '0.1.0';
-
-const organisation = z.string().trim().min(1).max(200).describe('The organisation to work in: its slug (for example "harbourside"), exact name, or id');
-const key = z.string().regex(/^[a-z][a-z0-9_]{1,59}$/, 'lowercase letters, digits and underscores, starting with a letter');
-const itemValue = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}$/, 'letters, digits, dot, dash or underscore');
-const label = z.string().trim().min(1).max(200);
-const description = z.string().trim().max(2000).nullable();
-const changeId = z.string().uuid();
 
 const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 // Proposing saves a preview; it doesn't change any configuration.
@@ -123,24 +117,7 @@ export function buildMcpServer(db: Db, config: Config, actor: Actor): McpServer 
         '(label, order, switching off with active: false). Items are never deleted. Returns a preview and a changeId; nothing changes until csnet_apply_change.',
       annotations: proposes,
     },
-    {
-      organisation,
-      listKey: key.describe('The list key. A new key creates a new list.'),
-      name: label.optional().describe('List name. Required for a new list.'),
-      description: description.optional().describe('List description. null clears it.'),
-      addItems: z
-        .array(z.object({ value: itemValue, label, sortOrder: z.number().int().min(0).max(100000).optional() }).strict())
-        .max(100)
-        .optional(),
-      updateItems: z
-        .array(
-          z
-            .object({ value: itemValue, label: label.optional(), sortOrder: z.number().int().min(0).max(100000).optional(), active: z.boolean().optional() })
-            .strict(),
-        )
-        .max(100)
-        .optional(),
-    },
+    listChangeShape,
     async (args) => {
       const preview = await proposeListChange(db, actor, args, previewOptions);
       return { text: preview.howToApply, data: preview };
@@ -154,13 +131,7 @@ export function buildMcpServer(db: Db, config: Config, actor: Actor): McpServer 
       description: 'Previews creating or changing an activity type in one organisation. Returns a preview and a changeId; nothing changes until csnet_apply_change.',
       annotations: proposes,
     },
-    {
-      organisation,
-      key: key.describe('The activity type key. A new key creates a new activity type.'),
-      name: label.optional().describe('Required for a new activity type.'),
-      description: description.optional().describe('null clears it.'),
-      active: z.boolean().optional(),
-    },
+    activityTypeChangeShape,
     async (args) => {
       const preview = await proposeActivityTypeChange(db, actor, args, previewOptions);
       return { text: preview.howToApply, data: preview };
@@ -177,12 +148,7 @@ export function buildMcpServer(db: Db, config: Config, actor: Actor): McpServer 
         'Returns a preview and a changeId; nothing changes until csnet_apply_change.',
       annotations: proposes,
     },
-    {
-      fromOrganisation: organisation.describe('The organisation to copy from'),
-      kind: z.enum(['list', 'activity_type']),
-      key,
-      toOrganisations: z.array(organisation).min(1).max(MAX_REPLICATION_TARGETS),
-    },
+    replicationShape,
     async (args) => {
       const preview = await proposeReplication(db, actor, args, previewOptions);
       return { text: preview.howToApply, data: preview };

@@ -9,6 +9,7 @@ This repository starts with the first slice: **configuring client organisations*
 | | |
 |---|---|
 | **Language** | TypeScript, end to end |
+| **Web app** | React 19, Vite, CSnet brand (Bricolage Grotesque, Public Sans) |
 | **API** | Node.js 22, Express 5 |
 | **Database** | PostgreSQL 16+. Organisations are kept apart by Postgres row-level security, not just by application code. |
 | **AI connection** | [Model Context Protocol](https://modelcontextprotocol.io) (MCP), via the official TypeScript SDK. It works with Claude and any other MCP client. |
@@ -29,7 +30,13 @@ This repository starts with the first slice: **configuring client organisations*
   rotating refresh tokens, replay detection, revocation). Tokens are stored only as hashes in Postgres.
 - **Microsoft sign-in**, limited to CSnet's tenant and optionally to staff groups. The sign-in is tied to the browser that started it.
 
-The web app (React) is the next slice.
+- **Web app** for CSnet staff:
+  - find an organisation
+  - edit its lists and activity types: rename, reorder, add, switch off
+  - review exactly what will change before applying it
+  - copy setup to other organisations
+  - see every change made, by people in the app or through an AI assistant
+  It uses the same rules and audit trail as the AI tools. It's served by the same server, so the product is one deployable.
 
 ## Run it locally
 
@@ -43,6 +50,10 @@ npm run dev
 
 It starts on http://localhost:3000 with an embedded Postgres in `apps/server/.data/`, made-up demo organisations, and
 development sign-in, where you pick a made-up test staff member. No Microsoft setup is needed.
+
+To use the web app at the same address, build it once with `npm run build -w @csnet2/web`. For hot reload while working
+on the screens, run the server with `PUBLIC_BASE_URL=http://localhost:5173` in `apps/server/.env`, run `npm run dev:web`
+in a second terminal, and open http://localhost:5173.
 
 ### Connect an MCP client
 
@@ -58,7 +69,8 @@ copy the Financial Counselling activity type from the template to Harbourside an
 ## Tests
 
 ```bash
-npm test                      # everything, on embedded Postgres
+npm test                      # server tests, on embedded Postgres
+npm run e2e                   # browser tests: builds the web app, starts the server, runs on desktop and phone sizes
 npm run typecheck
 ```
 
@@ -80,7 +92,12 @@ apps/server/
   src/auth/              OAuth for MCP clients, Microsoft sign-in, the sign-in pages
   src/mcp/tools.ts       the MCP tools
   src/app.ts             HTTP routes and security middleware
+  src/http/api.ts        the web app's API (session cookie, same core functions)
   test/                  tests (a fake Microsoft is in entra.test.ts)
+apps/web/
+  src/pages/             lists, activity types, changes made, sign-in
+  src/components/        the review panel, copy dialog, toast
+e2e/                     browser tests (Playwright)
 docs/                    architecture and decisions
 ```
 

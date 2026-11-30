@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -12,7 +14,11 @@ import type { Actor } from './core/actor.js';
 import { EntraSignIn } from './auth/entra.js';
 import { CONFIG_SCOPE, CsnetOAuthProvider, type TokenSubject } from './auth/oauthProvider.js';
 import { signinRouter } from './auth/signin.js';
+import { apiRouter } from './http/api.js';
 import { buildMcpServer, SERVER_VERSION } from './mcp/tools.js';
+
+/** The built web app (apps/web/dist), served by this server so the whole product is one deployable. */
+const WEB_DIST = fileURLToPath(new URL('../../web/dist', import.meta.url));
 
 export type App = { app: express.Express; provider: CsnetOAuthProvider };
 
@@ -108,6 +114,23 @@ export function createApp(config: Config, db: Db): App {
       if (!res.headersSent) res.status(500).json({ jsonrpc: '2.0', error: { code: -32603, message: 'Internal error' }, id: null });
     }
   });
+
+  app.use('/api', apiRouter(db, config, provider));
+
+  if (existsSync(WEB_DIST)) {
+    const appHeaders = (res: Response) =>
+      res.set({
+        'Content-Security-Policy':
+          "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'same-origin',
+      });
+    app.use(express.static(WEB_DIST, { index: false, setHeaders: (res) => appHeaders(res as unknown as Response), maxAge: '1h' }));
+    // Any other page address belongs to the web app, which routes in the browser.
+    app.get(/^\/(?!api\/|mcp|signin|authorize|token|register|revoke|\.well-known|health).*/, (_req, res) => {
+      appHeaders(res).set('Cache-Control', 'no-cache').sendFile(`${WEB_DIST}/index.html`);
+    });
+  }
 
   // Stateless server: no server-to-client stream and no sessions to end.
   const methodNotAllowed = (_req: Request, res: Response) => {

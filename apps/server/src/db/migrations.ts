@@ -215,6 +215,26 @@ create table oauth_tokens (
 create index oauth_tokens_grant on oauth_tokens (grant_id);
 `,
   },
+  {
+    id: '002_web_sessions',
+    sql: /* sql */ `
+-- The CSnet 2.0 web app is a first-party client of the same sign-in. Its sign-ins end in a session cookie, not a code.
+insert into oauth_clients (client_id, client_name, redirect_uris, metadata)
+values ('csnet-web', 'CSnet 2.0 web app', '[]', '{"client_id":"csnet-web","client_name":"CSnet 2.0 web app","redirect_uris":[],"token_endpoint_auth_method":"none"}')
+on conflict (client_id) do nothing;
+
+-- Web app sessions. The cookie holds a random value; only its SHA-256 hash is stored.
+create table web_sessions (
+  token_hash text primary key,
+  staff_id uuid not null references staff_users (id),
+  created_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  revoked_at timestamptz
+);
+create index web_sessions_staff on web_sessions (staff_id);
+`,
+  },
 ];
 
 export async function migrate(db: Db): Promise<string[]> {

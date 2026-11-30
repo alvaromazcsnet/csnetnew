@@ -5,13 +5,18 @@
     "apps/*"
   ],
   "scripts": {
+    "dev": "npm run dev -w @csnet2/server",
+    "dev:web": "npm run dev -w @csnet2/web",
     "build": "npm run build --workspaces",
     "typecheck": "npm run typecheck --workspaces",
-    "test": "npm run test --workspaces",
-    "dev": "npm run dev -w @csnet2/server"
+    "test": "npm run test -w @csnet2/server",
+    "e2e": "npm run build -w @csnet2/web && playwright test"
   },
   "engines": {
     "node": ">=22"
   },
-  "packageManager": "npm@11.21.3"
+  "packageManager": "npm@11.21.3",
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
 }

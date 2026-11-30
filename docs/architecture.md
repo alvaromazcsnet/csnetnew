@@ -13,6 +13,15 @@
    its audit records commit together.
 5. **Fail closed.** Missing settings, an unreachable Microsoft, an unknown token or an expired preview all end in "no".
 
+## Web app
+
+- React, served as static files by the same server; there's no separate frontend host.
+- Staff sign in through the same Microsoft sign-in as AI assistants. The web app is a first-party client (`csnet-web`)
+  whose sign-in ends in a session cookie: HttpOnly, SameSite=Strict, 8 hours, with a 60-minute idle limit. Only a hash is stored.
+- Requests that change anything need the `x-csnet-request` header and a same-origin `Origin`, so other sites can't
+  submit them.
+- The brand gradient (cool to warm: data to change) appears only where a change is reviewed and applied.
+
 ## Request flow
 
 ```
@@ -64,7 +73,6 @@ Express app ── bearer check ── rate limit (per connection) ── MCP se
 
 ## Next slices
 
-1. Web app (React): organisation setup screens on the same `core`.
-2. Measurement instruments: bring in the CSnet Measure engine (definition format `csnet-measure/1`) as configuration.
-3. Clients and case work: the core case management model, with organisation users (not just CSnet staff).
-4. Templates: switch on a new organisation from a template in one step.
+1. Measurement instruments: bring in the CSnet Measure engine (definition format `csnet-measure/1`) as configuration.
+2. Clients and case work: the core case management model, with organisation users (not just CSnet staff).
+3. Templates: switch on a new organisation from a template in one step.

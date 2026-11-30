@@ -18,6 +18,11 @@ import type { StaffUser } from '../core/staff.js';
 
 export const CONFIG_SCOPE = 'csnet.config';
 export const SIGNIN_COOKIE = 'csnet_signin';
+export const SESSION_COOKIE = 'csnet_session';
+/** The CSnet 2.0 web app: a first-party client whose sign-ins end in a session cookie (migration 002). */
+export const WEB_CLIENT_ID = 'csnet-web';
+const WEB_SESSION_HOURS = 8;
+const WEB_SESSION_IDLE_MINUTES = 60;
 
 export const newSecret = () => randomBytes(32).toString('base64url');
 export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -118,6 +123,22 @@ export class CsnetOAuthProvider implements OAuthServerProvider {
       [sha256(id), client.client_id, params.redirectUri, params.codeChallenge, params.state ?? null, scopes, resource, sha256(browser)],
     );
 
+    this.sendToSignin(res, id, browser);
+  }
+
+  /** Starts a sign-in for the web app. It ends with a session cookie instead of a code. */
+  async startWebSignin(res: Response): Promise<void> {
+    const id = newSecret();
+    const browser = newSecret();
+    await this.db.query(
+      `insert into oauth_signins (id, client_id, redirect_uri, code_challenge, state, scopes, resource, browser_hash, expires_at)
+       values ($1, $2, $3, 'web-session', null, $4, $5, $6, now() + interval '10 minutes')`,
+      [sha256(id), WEB_CLIENT_ID, new URL('/', this.config.publicBaseUrl).href, [CONFIG_SCOPE], this.resource, sha256(browser)],
+    );
+    this.sendToSignin(res, id, browser);
+  }
+
+  private sendToSignin(res: Response, id: string, browser: string): void {
     // The cookie ties the sign-in to this browser: the callback only completes in the browser that started it.
     res.cookie(SIGNIN_COOKIE, browser, {
       httpOnly: true,
@@ -127,6 +148,24 @@ export class CsnetOAuthProvider implements OAuthServerProvider {
       maxAge: 10 * 60 * 1000,
     });
     res.redirect(302, `/signin/start?request=${encodeURIComponent(id)}`);
+  }
+
+  /** The signed-in staff member for a web session cookie, or undefined. Extends the idle timeout. */
+  async findWebSession(cookie: string | undefined): Promise<(StaffUser & { sessionHash: string }) | undefined> {
+    if (!cookie) return undefined;
+    const [row] = await this.db.query<StaffUser & { sessionHash: string }>(
+      `update web_sessions w set last_seen_at = now()
+       from staff_users s
+       where w.token_hash = $1 and s.id = w.staff_id and w.revoked_at is null and w.expires_at > now()
+         and w.last_seen_at > now() - make_interval(mins => $2)
+       returning s.id, s.subject, s.email, s.display_name as "displayName", w.token_hash as "sessionHash"`,
+      [sha256(cookie), WEB_SESSION_IDLE_MINUTES],
+    );
+    return row;
+  }
+
+  async endWebSession(cookie: string | undefined): Promise<void> {
+    if (cookie) await this.db.query('update web_sessions set revoked_at = now() where token_hash = $1 and revoked_at is null', [sha256(cookie)]);
   }
 
   /** Looks up a sign-in in progress. Returns undefined unless it exists and belongs to this browser. */
@@ -164,9 +203,25 @@ export class CsnetOAuthProvider implements OAuthServerProvider {
   }
 
   /** Finishes a sign-in: marks it used (once only) and returns the URL to send the browser back to, with a code. */
-  async completeSignin(signin: Signin, staff: StaffUser): Promise<string> {
+  async completeSignin(signin: Signin, staff: StaffUser, res: Response): Promise<string> {
     const rows = await this.db.query('update oauth_signins set used_at = now() where id = $1 and used_at is null returning id', [signin.id]);
     if (rows.length === 0) throw new InvalidGrantError('This sign-in was already used.');
+    res.clearCookie(SIGNIN_COOKIE, { path: '/signin' });
+    if (signin.client_id === WEB_CLIENT_ID) {
+      const session = newSecret();
+      await this.db.query(
+        `insert into web_sessions (token_hash, staff_id, expires_at) values ($1, $2, now() + make_interval(hours => $3))`,
+        [sha256(session), staff.id, WEB_SESSION_HOURS],
+      );
+      res.cookie(SESSION_COOKIE, session, {
+        httpOnly: true,
+        secure: this.config.publicBaseUrl.protocol === 'https:',
+        sameSite: 'strict',
+        path: '/',
+        maxAge: WEB_SESSION_HOURS * 60 * 60 * 1000,
+      });
+      return '/';
+    }
     const code = newSecret();
     await this.db.query(
       `insert into oauth_codes (code_hash, client_id, staff_id, redirect_uri, code_challenge, scopes, resource, expires_at)
