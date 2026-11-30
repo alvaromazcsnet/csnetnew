@@ -38,7 +38,44 @@ export type ListChange = {
 };
 
 export type ActivityTypeChange = { organisation: string; key: string; name?: string; description?: string | null; active?: boolean };
-export type Replication = { fromOrganisation: string; kind: 'list' | 'activity_type'; key: string; toOrganisations: string[] };
+export type Replication = { fromOrganisation: string; kind: 'list' | 'activity_type' | 'instrument'; key: string; toOrganisations: string[] };
+
+/** A measurement instrument in the csnet-measure/1 format (see the server's measure/format.ts). */
+export type Option = { value: number | string; label: string };
+export type Item = { id: string; n?: string; text?: string; type?: string; scale?: string; options?: Option[]; reverse?: boolean; required?: boolean; help?: string; alert?: { message?: string } };
+export type Section = { id: string; title?: string; instructions?: string; scale?: string; items?: Item[] };
+export type Definition = {
+  schema: string;
+  id: string;
+  name: string;
+  short?: string;
+  instructions?: string;
+  recall?: string;
+  respondent?: string;
+  licence?: { status?: string; holder?: string; note?: string };
+  scales?: Record<string, { name?: string; options: Option[] }>;
+  sections?: Section[];
+  scoring?: { scores?: { id: string; label: string; items?: string[]; from?: string[]; method?: string; bands?: { upTo?: number | null; label: string; level?: string }[] }[] };
+};
+export type InstrumentSummary = {
+  id: string;
+  key: string;
+  name: string;
+  licenceStatus: string;
+  publishedVersion: number | null;
+  draftVersion: number;
+  active: boolean;
+  questionCount: number;
+  unpublishedChanges: boolean;
+};
+export type Instrument = InstrumentSummary & { draft: Definition; published: Definition | null };
+export type ScoreResult = {
+  version: number | 'draft';
+  scores: { id: string; label: string; value: number | null; band: string | null; level: string | null; answered: number; needed: number }[];
+  alerts: { text?: string; answer: string; message: string; level: string }[];
+  answered: number;
+  total: number;
+};
 
 export class ApiError extends Error {
   constructor(
@@ -80,6 +117,14 @@ export const api = {
   proposeList: (change: ListChange) => request<Preview>('POST', '/changes/list', change),
   proposeActivityType: (change: ActivityTypeChange) => request<Preview>('POST', '/changes/activity-type', change),
   proposeReplication: (change: Replication) => request<Preview>('POST', '/changes/replication', change),
+  instruments: (slug: string) => request<{ instruments: InstrumentSummary[] }>('GET', `/organisations/${org(slug)}/instruments`),
+  instrument: (slug: string, key: string) => request<{ instrument: Instrument }>('GET', `/organisations/${org(slug)}/instruments/${encodeURIComponent(key)}`),
+  tryInstrument: (slug: string, key: string, responses: Record<string, unknown>, version: 'draft' | 'published') =>
+    request<ScoreResult>('POST', `/organisations/${org(slug)}/instruments/${encodeURIComponent(key)}/try`, { responses, version }),
+  instrumentExample: () => request<{ definition: Definition }>('GET', '/instrument-example'),
+  proposeInstrument: (organisation: string, definition: unknown, key?: string) => request<Preview>('POST', '/changes/instrument', { organisation, definition, ...(key ? { key } : {}) }),
+  proposePublish: (organisation: string, key: string) => request<Preview>('POST', '/changes/instrument-publish', { organisation, key }),
+  proposeInstrumentActive: (organisation: string, key: string, active: boolean) => request<Preview>('POST', '/changes/instrument-active', { organisation, key, active }),
   apply: (changeId: string) => request<{ changeId: string; applied: number; summary: string }>('POST', `/changes/${changeId}/apply`, {}),
   cancel: (changeId: string) => request<{ cancelled: boolean }>('POST', `/changes/${changeId}/cancel`, {}),
 };

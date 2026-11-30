@@ -663,6 +663,140 @@ td input[type='text'] {
   border: 1px solid var(--line);
 }
 
+/* ---------- measures ---------- */
+
+.qn {
+  font-variant-numeric: tabular-nums;
+  margin-right: 2px;
+}
+.questions {
+  list-style: none;
+  margin: 0;
+  padding-left: 0;
+  display: grid;
+  gap: 10px;
+}
+.questions li {
+  display: grid;
+  gap: 2px;
+}
+.questions li.info {
+  color: var(--muted);
+}
+.questions li.break {
+  border-top: 1px dashed var(--line-strong);
+}
+.scores {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.scores li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-small);
+  background: #f6f1ec;
+  border-left: 4px solid var(--line-strong);
+}
+.scores li[data-level='ok'] {
+  border-left-color: var(--green);
+}
+.scores li[data-level='watch'] {
+  border-left-color: var(--orange);
+}
+.scores li[data-level='serious'],
+.scores li[data-level='critical'] {
+  border-left-color: var(--magenta);
+}
+.try-section {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 14px;
+}
+.try-section > legend {
+  font-family: var(--font-head);
+  font-stretch: 87.5%;
+  font-weight: 620;
+  font-size: var(--t-lead);
+  margin-bottom: 8px;
+}
+.question {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+  font-weight: 500;
+  font-size: var(--t-body);
+}
+.question legend {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  font-size: var(--t-body);
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.options label:has(input:checked) {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.options input {
+  margin: 0;
+}
+.inline-choice {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.inline-choice legend {
+  float: left;
+  margin-right: 8px;
+  font-weight: 600;
+}
+.inline-choice label {
+  display: inline-flex;
+  flex-direction: row;
+  gap: 6px;
+  align-items: center;
+  font-weight: 500;
+  font-size: var(--t-body);
+}
+textarea.code {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.45;
+  min-height: 420px;
+}
+.result {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+}
+
 /* ---------- small screens ---------- */
 
 @media (max-width: 860px) {

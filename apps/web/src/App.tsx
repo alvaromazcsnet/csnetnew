@@ -5,6 +5,7 @@ import { ToastProvider } from './components/Toast';
 import { useLoad } from './components/useLoad';
 import { ActivityPage } from './pages/ActivityPage';
 import { ActivityTypesPage } from './pages/ActivityTypesPage';
+import { InstrumentsPage } from './pages/InstrumentsPage';
 import { ListsPage } from './pages/ListsPage';
 import { SignIn } from './pages/SignIn';
 
@@ -90,12 +91,14 @@ function Shell({ me }: { me: Me }) {
               <nav className="tabs" aria-label="Sections">
                 <NavLink to={`/o/${org}/lists`}>Lists</NavLink>
                 <NavLink to={`/o/${org}/activity-types`}>Activity types</NavLink>
+                <NavLink to={`/o/${org}/instruments`}>Measures</NavLink>
                 <NavLink to={`/o/${org}/activity`}>Changes made</NavLink>
               </nav>
             </div>
             <Routes>
               <Route path="lists/:key?" element={<ListsPage configuration={current.data} onChanged={current.reload} />} />
               <Route path="activity-types" element={<ActivityTypesPage configuration={current.data} onChanged={current.reload} />} />
+              <Route path="instruments/:key?" element={<InstrumentsPage organisation={current.data.organisation} />} />
               <Route path="activity" element={<ActivityPage org={org} />} />
               <Route path="*" element={<Navigate to="lists" replace />} />
             </Routes>

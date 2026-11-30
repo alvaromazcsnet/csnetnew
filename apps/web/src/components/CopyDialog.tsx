@@ -4,7 +4,7 @@ import { useLoad } from './useLoad';
 
 type Props = {
   from: Organisation;
-  kind: 'list' | 'activity_type';
+  kind: 'list' | 'activity_type' | 'instrument';
   itemKey: string;
   itemName: string;
   onPreview: (preview: Preview) => void;

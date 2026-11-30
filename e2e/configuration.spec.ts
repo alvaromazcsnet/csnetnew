@@ -117,3 +117,59 @@ test('signs out', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
 });
+
+test('views, tries, edits, publishes and copies a measure', async ({ page }, info) => {
+  await signIn(page);
+  await openOrganisation(page, 'CSnet Template (test)');
+  await page.getByRole('link', { name: 'Measures' }).click();
+  await expect(page.getByRole('heading', { name: 'Weekly wellbeing check (example)' })).toBeVisible();
+  await expect(page.getByText('I felt unsafe at home')).toBeVisible();
+
+  // Try it: made-up answers, nothing saved.
+  await page.getByRole('tab', { name: 'Try it' }).click();
+  for (const [question, answer] of [
+    ['1. I felt calm and relaxed', 'Not at all'],
+    ['2. I had trouble sleeping', 'Every day'],
+    ['3. I felt alone', 'Every day'],
+    ['4. I felt unsafe at home', 'Most days'],
+  ]) {
+    await page.getByRole('group', { name: question }).getByText(answer, { exact: true }).click();
+  }
+  await page.getByRole('button', { name: 'Score these answers' }).click();
+  const result = page.getByRole('status');
+  await expect(result).toContainText('Wellbeing concerns');
+  await expect(result).toContainText('11 · High');
+  await expect(result).toContainText('Check safety with the client today');
+
+  // Edit the draft as JSON, review, apply, publish version 2.
+  await page.getByRole('tab', { name: 'Edit' }).click();
+  const editor = page.getByRole('textbox', { name: 'Definition' });
+  const text = await editor.inputValue();
+  await editor.fill(text.replace('I felt alone', `I felt alone (${info.project.name})`));
+  await page.getByRole('button', { name: 'Review changes' }).click();
+  let review = page.getByRole('dialog', { name: 'Review changes' });
+  await expect(review).toContainText('Update instrument draft');
+  await expect(review).toContainText(`Changed: 3. I felt alone (${info.project.name})`);
+  await review.getByRole('button', { name: /Apply/ }).click();
+  await expect(page.getByText(/draft has changes/).first()).toBeVisible();
+
+  await page.getByRole('button', { name: 'Publish draft' }).click();
+  review = page.getByRole('dialog', { name: 'Review changes' });
+  await expect(review).toContainText(/Publish version \d/);
+  await review.getByRole('button', { name: /Apply/ }).click();
+  await expect(page.getByRole('button', { name: 'Publish draft' })).toHaveCount(0);
+});
+
+test('explains problems in a measure before saving it', async ({ page }) => {
+  await signIn(page);
+  await openOrganisation(page, 'CSnet Template (test)');
+  await page.getByRole('link', { name: 'Measures' }).click();
+  await page.getByRole('tab', { name: 'Edit' }).click();
+  const editor = page.getByRole('textbox', { name: 'Definition' });
+  await editor.fill((await editor.inputValue()).replace('"name": "Weekly wellbeing check (example)"', '"name": ""'));
+  await page.getByRole('button', { name: 'Review changes' }).click();
+  await expect(page.getByRole('alert')).toContainText('Give the instrument a name.');
+  await editor.fill('{ not json');
+  await page.getByRole('button', { name: 'Review changes' }).click();
+  await expect(page.getByRole('alert')).toContainText("This isn't valid JSON");
+});

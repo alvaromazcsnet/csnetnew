@@ -8,6 +8,10 @@ const actions: Record<string, string> = {
   'config.update_list_item': 'Updated item',
   'config.create_activity_type': 'Created activity type',
   'config.update_activity_type': 'Updated activity type',
+  'config.create_instrument': 'Created measure',
+  'config.update_instrument': 'Changed measure draft',
+  'config.publish_instrument': 'Published measure',
+  'config.set_instrument_active': 'Switched measure on or off',
 };
 
 /** Every change to this organisation's configuration, by people in the web app and through AI assistants. */
@@ -62,6 +66,13 @@ function Event({ event }: { event: ActivityEvent }) {
 function describe(event: ActivityEvent): string | null {
   const before = event.before ?? {};
   const after = event.after ?? {};
+  if (event.targetType === 'instrument') {
+    const a = after as { name?: string; version?: number; summary?: string[]; active?: boolean };
+    if (event.action === 'config.publish_instrument') return `Version ${a.version}${a.summary?.length ? `: ${a.summary.join('; ')}` : ''}`;
+    if (event.action === 'config.create_instrument') return a.name ? `“${a.name}”` : null;
+    if (event.action === 'config.set_instrument_active') return a.active ? 'switched on' : 'switched off';
+    return null;
+  }
   if (event.action.startsWith('config.create') || event.action === 'config.add_list_item') {
     const label = (after.label ?? after.name) as string | undefined;
     return label ? `“${label}”` : null;
