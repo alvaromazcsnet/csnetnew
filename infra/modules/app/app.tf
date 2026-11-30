@@ -10,7 +10,7 @@ resource "aws_ecr_repository" "app" {
 
 resource "aws_ecr_lifecycle_policy" "app" {
   repository = aws_ecr_repository.app.name
-  policy = jsonencode({
+  policy     = jsonencode({
     rules = [{
       rulePriority = 1
       description  = "Keep the last 30 images"
@@ -150,9 +150,13 @@ resource "aws_apigatewayv2_stage" "default" {
   }
   access_log_settings {
     destination_arn = aws_cloudwatch_log_group.api.arn
-    format = jsonencode({
-      requestId = "$context.requestId", ip = "$context.identity.sourceIp", method = "$context.httpMethod",
-      path = "$context.path", status = "$context.status", latencyMs = "$context.responseLatency"
+    format          = jsonencode({
+      requestId = "$context.requestId"
+      ip        = "$context.identity.sourceIp"
+      method    = "$context.httpMethod"
+      path      = "$context.path"
+      status    = "$context.status"
+      latencyMs = "$context.responseLatency"
     })
   }
 }
