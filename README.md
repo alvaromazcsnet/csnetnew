@@ -30,6 +30,12 @@ This repository starts with the first slice: **configuring client organisations*
   rotating refresh tokens, replay detection, revocation). Tokens are stored only as hashes in Postgres.
 - **Microsoft sign-in**, limited to CSnet's tenant and optionally to staff groups. The sign-in is tied to the browser that started it.
 
+- **Measurement instruments (measures)** in the csnet-measure/1 format, sharing scoring rules with CSnet Measure 1.2.0:
+  - a draft plus numbered published versions that never change
+  - checks that explain problems before saving
+  - "Try it" scoring with made-up answers
+  - copying a measure to other organisations as a draft
+  - AI tools, so Claude can turn a questionnaire document into a measure for you to review
 - **Web app** for CSnet staff:
   - find an organisation
   - edit its lists and activity types: rename, reorder, add, switch off
@@ -103,7 +109,8 @@ docs/                    architecture and decisions
 
 ## Production
 
-See [docs/architecture.md](docs/architecture.md) for hosting, security and what's needed before go-live. In short:
+AWS dev environment (Terraform, Lambda, RDS, deploys from GitHub): see [infra/README.md](infra/README.md).
+See [docs/architecture.md](docs/architecture.md) for security and what's needed before go-live. In short:
 
 - It refuses to start in production without all of these:
   - HTTPS

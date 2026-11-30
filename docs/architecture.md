@@ -73,6 +73,6 @@ Express app ── bearer check ── rate limit (per connection) ── MCP se
 
 ## Next slices
 
-1. Measurement instruments: bring in the CSnet Measure engine (definition format `csnet-measure/1`) as configuration.
+1. Measures: bring in the CSnet Measure visual builder and document importer (the engine core is in `apps/server/src/measure`).
 2. Clients and case work: the core case management model, with organisation users (not just CSnet staff).
 3. Templates: switch on a new organisation from a template in one step.
