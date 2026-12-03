@@ -92,7 +92,7 @@ export class ApiError extends Error {
 export type FieldValue = string | number | boolean | null;
 export type ClientField = { key: string; label: string; type: 'text' | 'number' | 'date' | 'yes_no' | 'choice'; required: boolean; options: { value: string; label: string }[] };
 export type Member = { id: string; role: 'worker' | 'admin'; displayName: string; canSeeContactDetails: boolean };
-export type Workspace = { member: Member; fields: ClientField[]; genders: { value: string; label: string }[]; activityTypes: { key: string; name: string }[]; members: { id: string; name: string }[] };
+export type Workspace = { member: Member; fields: ClientField[]; genders: { value: string; label: string }[]; contactMethods: { value: string; label: string }[]; activityTypes: { key: string; name: string }[]; members: { id: string; name: string }[] };
 export type ClientSummary = { id: string; reference: string; firstName: string; lastName: string; preferredName: string | null; dateOfBirth: string | null; restricted: boolean };
 export type Case = {
   id: string;
@@ -132,6 +132,24 @@ export type ClientInput = {
   custom?: Record<string, FieldValue>;
   restricted?: boolean;
 };
+export type SessionStatus = 'attended' | 'did_not_attend' | 'cancelled';
+export type Session = {
+  id: string;
+  startedAt: string;
+  durationMinutes: number;
+  contactMethod: string | null;
+  contactMethodLabel: string | null;
+  status: SessionStatus;
+  worker: { id: string; name: string } | null;
+  recordedBy: string;
+  version: number;
+};
+export type CaseNote = { id: string; writtenAt: string; author: string; body: string; sessionId: string | null; correctsNoteId: string | null; correctedBy: string[] };
+export type CaseDetail = { case: Case; client: ClientSummary & { status: 'active' | 'merged' }; sessions: Session[]; notes: CaseNote[] };
+export type NewSession = { startedAt: string; durationMinutes: number; contactMethod?: string | null; status: SessionStatus; workerMemberId?: string | null; note?: string };
+export type MemberRow = { id: string; displayName: string; email: string | null; role: 'worker' | 'admin'; canSeeContactDetails: boolean; active: boolean; signedIn: boolean; version: number };
+export type MembersView = { canManage: boolean; needsFirstAdmin: boolean; members: MemberRow[] };
+
 export type CaseAction =
   | { action: 'close'; version: number; closedOn: string; reason: string }
   | { action: 'reopen'; version: number }
@@ -187,5 +205,16 @@ export const api = {
   openCase: (slug: string, clientId: string, input: { activityTypeKey: string; status: 'waitlist' | 'open'; openedOn: string; workerMemberId?: string | null }) =>
     request<{ case: Case }>('POST', `/organisations/${org(slug)}/clients/${encodeURIComponent(clientId)}/cases`, input),
   updateCase: (slug: string, caseId: string, input: CaseAction) => request<{ case: Case }>('POST', `/organisations/${org(slug)}/cases/${encodeURIComponent(caseId)}`, input),
+  caseDetail: (slug: string, caseId: string) => request<CaseDetail>('GET', `/organisations/${org(slug)}/cases/${encodeURIComponent(caseId)}`),
+  recordSession: (slug: string, caseId: string, input: NewSession) => request<CaseDetail>('POST', `/organisations/${org(slug)}/cases/${encodeURIComponent(caseId)}/sessions`, input),
+  updateSession: (slug: string, sessionId: string, input: Partial<NewSession> & { version: number }) =>
+    request<CaseDetail>('POST', `/organisations/${org(slug)}/sessions/${encodeURIComponent(sessionId)}`, input),
+  addNote: (slug: string, caseId: string, input: { body: string; sessionId?: string | null; correctsNoteId?: string | null }) =>
+    request<CaseDetail>('POST', `/organisations/${org(slug)}/cases/${encodeURIComponent(caseId)}/notes`, input),
+  members: (slug: string) => request<MembersView>('GET', `/organisations/${org(slug)}/members`),
+  addMember: (slug: string, input: { email: string; displayName: string; role: 'worker' | 'admin'; canSeeContactDetails: boolean }) =>
+    request<MembersView>('POST', `/organisations/${org(slug)}/members`, input),
+  updateMember: (slug: string, id: string, input: { version: number; displayName?: string; role?: 'worker' | 'admin'; canSeeContactDetails?: boolean; active?: boolean }) =>
+    request<MembersView>('POST', `/organisations/${org(slug)}/members/${encodeURIComponent(id)}`, input),
   cancel: (changeId: string) => request<{ cancelled: boolean }>('POST', `/changes/${changeId}/cancel`, {}),
 };

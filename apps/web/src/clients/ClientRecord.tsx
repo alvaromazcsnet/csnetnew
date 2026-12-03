@@ -192,7 +192,10 @@ function CaseRow({ organisation, ws, k, onChanged }: { organisation: Organisatio
     <li aria-label={`${k.activityType.name} ${k.reference}`}>
       <div className="case-line">
         <div>
-          <b>{k.activityType.name}</b> <span className="key">{k.reference}</span>
+          <Link to={`/o/${organisation.slug}/clients/cases/${k.id}`}>
+            <b>{k.activityType.name}</b>
+          </Link>{' '}
+          <span className="key">{k.reference}</span>
           <p className="small muted">
             {statusLabel[k.status]}, opened {day(k.openedOn)}
             {k.closedOn && `, closed ${day(k.closedOn)}: ${k.closureReason}`}

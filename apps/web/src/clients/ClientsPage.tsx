@@ -3,6 +3,7 @@ import { Link, Route, Routes, useNavigate, useParams } from 'react-router';
 import { api, type ClientSummary, type Organisation, type Workspace } from '../api';
 import { useLoad } from '../components/useLoad';
 import { ClientForm } from './ClientForm';
+import { CasePage } from './CasePage';
 import { ClientRecord } from './ClientRecord';
 import { day, fullName } from './format';
 
@@ -59,6 +60,7 @@ function Clients({ organisation, ws }: { organisation: Organisation; ws: Workspa
         <Route index element={<p className="empty">Find a client to open their record.</p>} />
         <Route path="new" element={<ClientForm organisation={organisation} ws={ws} onSaved={(c) => navigate(`${base}/${c.id}`)} onCancel={() => navigate(base)} />} />
         <Route path=":id" element={<RecordRoute organisation={organisation} ws={ws} />} />
+        <Route path="cases/:caseId" element={<CaseRoute organisation={organisation} ws={ws} />} />
       </Routes>
     </div>
   );
@@ -90,4 +92,9 @@ function Results({ base, rows }: { base: string; rows: ClientSummary[] }) {
 function RecordRoute({ organisation, ws }: { organisation: Organisation; ws: Workspace }) {
   const { id = '' } = useParams();
   return <ClientRecord key={id} organisation={organisation} ws={ws} clientId={id} />;
+}
+
+function CaseRoute({ organisation, ws }: { organisation: Organisation; ws: Workspace }) {
+  const { caseId = '' } = useParams();
+  return <CasePage key={caseId} organisation={organisation} ws={ws} caseId={caseId} />;
 }

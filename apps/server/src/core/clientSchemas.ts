@@ -78,3 +78,63 @@ export const caseUpdateInput = z.discriminatedUnion('action', [
   z.object({ action: z.literal('assign'), version: z.number().int().positive(), workerMemberId: z.string().uuid().nullable() }).strict(),
 ]);
 export type CaseUpdateInput = z.infer<typeof caseUpdateInput>;
+
+const dateTime = z.string().datetime({ offset: true, message: 'must be a date and time like 2026-12-03T10:30:00+11:00' });
+const sessionFields = {
+  startedAt: dateTime,
+  durationMinutes: z.number().int().min(0).max(1440),
+  contactMethod: z.string().max(60).nullable().optional(),
+  status: z.enum(['attended', 'did_not_attend', 'cancelled']),
+  workerMemberId: z.string().uuid().nullable().optional(),
+};
+
+export const newSessionInput = z
+  .object({
+    ...sessionFields,
+    /** A case note written with the session, linked to it. */
+    note: z.string().trim().max(20000).optional(),
+  })
+  .strict();
+export type NewSessionInput = z.infer<typeof newSessionInput>;
+
+export const sessionUpdateInput = z
+  .object({
+    version: z.number().int().positive(),
+    startedAt: sessionFields.startedAt.optional(),
+    durationMinutes: sessionFields.durationMinutes.optional(),
+    contactMethod: sessionFields.contactMethod,
+    status: sessionFields.status.optional(),
+    workerMemberId: sessionFields.workerMemberId,
+  })
+  .strict();
+export type SessionUpdateInput = z.infer<typeof sessionUpdateInput>;
+
+export const newNoteInput = z
+  .object({
+    body: z.string().trim().min(1, 'is required').max(20000),
+    sessionId: z.string().uuid().nullable().optional(),
+    correctsNoteId: z.string().uuid().nullable().optional(),
+  })
+  .strict();
+export type NewNoteInput = z.infer<typeof newNoteInput>;
+
+export const newMemberInput = z
+  .object({
+    email: z.string().trim().toLowerCase().max(200).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'is not an email address'),
+    displayName: z.string().trim().min(1, 'is required').max(200),
+    role: z.enum(['worker', 'admin']),
+    canSeeContactDetails: z.boolean(),
+  })
+  .strict();
+export type NewMemberInput = z.infer<typeof newMemberInput>;
+
+export const memberUpdateInput = z
+  .object({
+    version: z.number().int().positive(),
+    displayName: z.string().trim().min(1).max(200).optional(),
+    role: z.enum(['worker', 'admin']).optional(),
+    canSeeContactDetails: z.boolean().optional(),
+    active: z.boolean().optional(),
+  })
+  .strict();
+export type MemberUpdateInput = z.infer<typeof memberUpdateInput>;

@@ -67,6 +67,7 @@ export type Workspace = {
   member: Member;
   fields: ClientField[];
   genders: { value: string; label: string }[];
+  contactMethods: { value: string; label: string }[];
   activityTypes: { key: string; name: string }[];
   members: { id: string; name: string }[];
 };
@@ -76,18 +77,27 @@ const CLIENT_GONE = 'No client record found that you can access.';
 
 // ---------- membership ----------
 
-async function memberFor(tx: Sql, actor: Actor): Promise<Member> {
-  const [m] = await tx.query<Member>(
-    `select id, role, display_name as "displayName", can_see_contact_details as "canSeeContactDetails"
-     from org_members where subject = $1 and active`,
-    [actor.subject],
+/**
+ * The signed-in person's membership. People added by email are linked to their sign-in the first time they come in
+ * with that email. This relies on the email coming from a sign-in that verifies it (CSnet's Microsoft tenant, or
+ * development sign-in); organisations' own tenants will need matching on tenant and object id instead.
+ */
+export async function memberFor(tx: Sql, actor: Actor): Promise<Member> {
+  const columns = `id, role, display_name as "displayName", can_see_contact_details as "canSeeContactDetails"`;
+  const [bySubject] = await tx.query<Member>(`select ${columns} from org_members where subject = $1 and active`, [actor.subject]);
+  if (bySubject) return bySubject;
+  const [byEmail] = await tx.query<Member>(
+    `update org_members set subject = $1, updated_at = now()
+     where subject is null and active and lower(email) = lower($2) and not exists (select 1 from org_members o where o.subject = $1)
+     returning ${columns}`,
+    [actor.subject, actor.email],
   );
-  if (!m) throw forbidden(NOT_MEMBER);
-  return m;
+  if (!byEmail) throw forbidden(NOT_MEMBER);
+  return byEmail;
 }
 
 /** Runs fn in the organisation, as a member of it. Refuses people who aren't members. */
-function asMember<T>(db: Db, org: Organisation, actor: Actor, fn: (tx: Sql, member: Member) => Promise<T>): Promise<T> {
+export function asMember<T>(db: Db, org: Organisation, actor: Actor, fn: (tx: Sql, member: Member) => Promise<T>): Promise<T> {
   return withOrganisation(db, org.id, async (tx) => fn(tx, await memberFor(tx, actor)));
 }
 
@@ -100,6 +110,7 @@ export async function workspace(db: Db, actor: Actor, org: Organisation): Promis
     member,
     fields: await loadFields(tx),
     genders: await listOptions(tx, 'gender'),
+    contactMethods: await listOptions(tx, 'contact_method'),
     activityTypes: await tx.query<{ key: string; name: string }>(`select key, name from activity_types where active order by name`),
     members: await tx.query<{ id: string; name: string }>(`select id, display_name as name from org_members where active order by display_name`),
   }));
@@ -143,7 +154,7 @@ const summaryColumns = `c.id, c.reference, c.first_name as "firstName", c.last_n
 
 type ClientRow = Omit<Client, 'cases' | 'genderLabel' | 'canSeeContactDetails' | 'mergedInto'> & { mergedIntoId: string | null; mergedIntoReference: string | null };
 
-async function loadClient(tx: Sql, member: Member, clientId: string): Promise<Client> {
+export async function loadClient(tx: Sql, member: Member, clientId: string): Promise<Client> {
   if (!isUuid(clientId)) throw notFound(CLIENT_GONE);
   const [row] = await tx.query<ClientRow>(
     `select ${summaryColumns}, c.date_of_birth_estimated as "dateOfBirthEstimated", c.gender, c.phone, c.mobile, c.email, c.custom,
@@ -168,7 +179,7 @@ async function loadClient(tx: Sql, member: Member, clientId: string): Promise<Cl
   };
 }
 
-async function loadCases(tx: Sql, clientId: string): Promise<Case[]> {
+export async function loadCases(tx: Sql, clientId: string): Promise<Case[]> {
   const rows = await tx.query<Omit<Case, 'activityType' | 'worker'> & { typeKey: string; typeName: string; workerId: string | null; workerName: string | null }>(
     `select k.id, k.reference, k.client_id as "clientId", k.status, to_char(k.opened_on, 'YYYY-MM-DD') as "openedOn",
             to_char(k.closed_on, 'YYYY-MM-DD') as "closedOn", k.closure_reason as "closureReason", k.version,
@@ -334,6 +345,18 @@ export async function openCase(db: Db, actor: Actor, org: Organisation, clientId
   });
 }
 
+/** A case the member may see: one whose client they may see. Anything else is "not found". */
+export async function caseFor(tx: Sql, member: Member, caseId: string): Promise<{ case: Case; client: Client }> {
+  const missing = () => notFound('No case found that you can access.');
+  if (!isUuid(caseId)) throw missing();
+  const [ref] = await tx.query<{ clientId: string }>(`select client_id as "clientId" from cases where id = $1`, [caseId]);
+  if (!ref) throw missing();
+  const client = await loadClient(tx, member, ref.clientId).catch(() => {
+    throw missing();
+  });
+  return { case: client.cases.find((k) => k.id === caseId)!, client };
+}
+
 export async function updateCase(db: Db, actor: Actor, org: Organisation, caseId: string, input: CaseUpdateInput): Promise<Case> {
   return asMember(db, org, actor, async (tx, member) => {
     if (!isUuid(caseId)) throw notFound('No case found that you can access.');
@@ -389,7 +412,7 @@ async function loadFields(tx: Sql): Promise<ClientField[]> {
   return Promise.all(rows.map(async ({ listKey, ...f }) => ({ ...f, options: listKey ? await listOptions(tx, listKey) : [] })));
 }
 
-async function listOptions(tx: Sql, listKey: string): Promise<{ value: string; label: string }[]> {
+export async function listOptions(tx: Sql, listKey: string): Promise<{ value: string; label: string }[]> {
   return tx.query(
     `select i.value, i.label from list_items i join lists l on l.id = i.list_id where l.key = $1 and i.active order by i.sort_order, i.label`,
     [listKey],
@@ -451,7 +474,7 @@ async function checkCustom(
   return result;
 }
 
-async function activeMember(tx: Sql, memberId: string): Promise<string> {
+export async function activeMember(tx: Sql, memberId: string): Promise<string> {
   const [m] = await tx.query<{ id: string }>(`select id from org_members where id = $1 and active`, [memberId]);
   if (!m) throw invalid('That worker is not an active member of this organisation.');
   return m.id;
@@ -467,7 +490,7 @@ async function nextReference(tx: Sql, orgId: string, counter: string, prefix: st
 }
 
 /** Dates can't be in the future. A day's leeway allows for time zones. */
-function notInFuture(date: string, what: string) {
+export function notInFuture(date: string, what: string) {
   const tomorrow = new Date(Date.now() + 24 * 3600 * 1000).toISOString().slice(0, 10);
   if (date > tomorrow) throw invalid(`${what} can't be in the future.`);
 }
@@ -483,7 +506,7 @@ function auditableCase(k: Case) {
   return { reference: k.reference, activityType: k.activityType.key, status: k.status, openedOn: k.openedOn, closedOn: k.closedOn, closureReason: k.closureReason, worker: k.worker?.name ?? null };
 }
 
-function diff(before: Record<string, unknown>, after: Record<string, unknown>) {
+export function diff(before: Record<string, unknown>, after: Record<string, unknown>) {
   const b: Record<string, unknown> = {};
   const a: Record<string, unknown> = {};
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
@@ -495,7 +518,7 @@ function diff(before: Record<string, unknown>, after: Record<string, unknown>) {
   return { before: b, after: a };
 }
 
-function isUuid(v: string) {
+export function isUuid(v: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 }
 

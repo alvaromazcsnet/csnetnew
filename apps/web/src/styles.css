@@ -967,3 +967,92 @@ label.check input {
   white-space: nowrap;
   flex-wrap: nowrap;
 }
+.sessions,
+.member-list,
+.note-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.sessions > li,
+.member-list > li {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  padding: 10px 12px;
+}
+.session-line {
+  display: grid;
+  grid-template-columns: 1fr minmax(150px, 200px);
+  gap: 12px;
+  align-items: center;
+}
+.session-form label {
+  min-width: 160px;
+}
+input[type='datetime-local'] {
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  padding: 6px 10px;
+  min-height: 36px;
+  width: 100%;
+}
+textarea {
+  width: 100%;
+}
+.note-form {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.note-list > li {
+  border-left: 3px solid var(--line-strong);
+  padding: 2px 0 2px 12px;
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.note-list > li.corrected {
+  border-left-color: var(--line);
+}
+.note-list > li.corrected .note-body {
+  color: var(--muted);
+}
+.note-body {
+  white-space: pre-line;
+  max-width: 72ch;
+}
+.corrected-flag {
+  font-weight: 600;
+}
+.link-button {
+  font: inherit;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.link-button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+  border-radius: 2px;
+}
+.member-list > li {
+  display: grid;
+  grid-template-columns: 1fr minmax(120px, 150px) auto auto;
+  gap: 12px;
+  align-items: center;
+}
+@media (max-width: 860px) {
+  .session-line,
+  .member-list > li {
+    grid-template-columns: 1fr;
+  }
+}

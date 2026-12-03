@@ -53,6 +53,9 @@ Express app ── bearer check ── rate limit (per connection) ── MCP se
 | Client access | Organisation membership (`org_members`), keyed by sign-in subject | Client records belong to the organisation's workers. CSnet staff configure organisations but don't see their clients unless added as members. |
 | Restricted clients | Admins, plus workers on one of the client's cases; hidden (not found) from everyone else | Matches how restricted access is used today, and doesn't reveal that a hidden record exists. The duplicate check counts hidden matches without naming them. |
 | Client changes | Direct, with version checks and audit | Data entry happens all day; preview-then-apply stays for configuration, where one change affects everyone. |
+| Case notes | Insert-only at the database level; corrections are new notes | A note is a record of what was known at the time. Fixing it in place would rewrite history. |
+| AI access to client records | Read only, same rules as the app | Decided 4 Dec 2026. Writes stay with people in the app. |
+| Adding members | By work email, linked on first sign-in | People can be added before they sign in. Safe while sign-in verifies email (CSnet's tenant, development sign-in); organisations' own tenants will need tenant + object id matching. |
 | Personal data in logs | Before and after values only in the database audit table | Log streams (CloudWatch) are copied and kept more widely than the database. |
 
 ## Hosting (proposed)
@@ -74,12 +77,13 @@ Express app ── bearer check ── rate limit (per connection) ── MCP se
 - [ ] Decide how long audit records are kept, and back them up.
 - [ ] Monitoring: alarms on 5xx errors, refused sign-ins and replayed refresh tokens (`connection.revoked`).
 - [ ] Privacy assessment before any real client personal data is stored. The clients slice runs on made-up data only.
-- [ ] Member management: adding and removing organisation members and setting roles (members are seeded for now).
+- [ ] Sign-in for organisation workers from their own Microsoft tenants, matched on tenant and object id rather than email.
+- [ ] Separate CSnet staff (configuration) from organisation workers: today anyone who can sign in can configure organisations.
 - [ ] Client field configuration: editing an organisation's client fields through preview and apply (seeded for now).
 - [ ] Decide whether and how AI tools may read or change client records.
 
 ## Next slices
 
 1. Measures: bring in the CSnet Measure visual builder and document importer (the engine core is in `apps/server/src/measure`).
-2. Case work on top of clients and cases: sessions, case notes, plans and goals, documents (the >90% features), then member management.
+2. Plans and goals, documents, then reports (the rest of the >90% features).
 3. Templates: switch on a new organisation from a template in one step.

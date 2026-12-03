@@ -399,6 +399,71 @@ create policy organisation_only on org_counters using (org_id = current_org_id()
 grant select, insert, update on org_members, client_fields, clients, cases, org_counters to csnet_app;
 `,
   },
+  {
+    id: '005_sessions_notes_members',
+    sql: /* sql */ `
+-- ---------- members can be added by email before they first sign in ----------
+-- The first time someone signs in with that email, the membership is linked to their sign-in (subject).
+alter table org_members alter column subject drop not null;
+alter table org_members add column email text check (email ~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$');
+alter table org_members add column updated_at timestamptz not null default now();
+alter table org_members add column version integer not null default 1;
+alter table org_members add constraint org_members_subject_or_email check (subject is not null or email is not null);
+create unique index org_members_org_email on org_members (org_id, lower(email)) where email is not null;
+
+-- ---------- sessions: contact with a client on a case ----------
+create table sessions (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null,
+  case_id uuid not null,
+  started_at timestamptz not null,
+  duration_minutes integer not null check (duration_minutes between 0 and 1440),
+  contact_method text check (length(contact_method) <= 60),
+  status text not null check (status in ('attended', 'did_not_attend', 'cancelled')),
+  worker_member_id uuid,
+  recorded_by_member_id uuid not null,
+  version integer not null default 1,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (org_id, id),
+  foreign key (org_id, worker_member_id) references org_members (org_id, id),
+  foreign key (org_id, recorded_by_member_id) references org_members (org_id, id)
+);
+alter table cases add constraint cases_org_id_id unique (org_id, id);
+alter table sessions add foreign key (org_id, case_id) references cases (org_id, id);
+create index sessions_org_case on sessions (org_id, case_id, started_at desc);
+
+-- ---------- case notes: written once, never edited ----------
+-- A correction is a new note that points at the one it corrects (corrects_note_id), so the record shows both.
+create table case_notes (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null,
+  case_id uuid not null,
+  session_id uuid,
+  corrects_note_id uuid,
+  author_member_id uuid not null,
+  written_at timestamptz not null default now(),
+  body text not null check (length(body) between 1 and 20000),
+  unique (org_id, id),
+  foreign key (org_id, case_id) references cases (org_id, id),
+  foreign key (org_id, session_id) references sessions (org_id, id),
+  foreign key (org_id, corrects_note_id) references case_notes (org_id, id),
+  foreign key (org_id, author_member_id) references org_members (org_id, id)
+);
+create index case_notes_org_case on case_notes (org_id, case_id, written_at desc);
+
+alter table sessions enable row level security;
+alter table sessions force row level security;
+create policy organisation_only on sessions using (org_id = current_org_id()) with check (org_id = current_org_id());
+alter table case_notes enable row level security;
+alter table case_notes force row level security;
+create policy organisation_only on case_notes using (org_id = current_org_id()) with check (org_id = current_org_id());
+
+grant select, insert, update on sessions to csnet_app;
+-- Notes can only be added and read: the database itself refuses edits and deletes.
+grant select, insert on case_notes to csnet_app;
+`,
+  },
 ];
 
 export async function migrate(db: Db): Promise<string[]> {

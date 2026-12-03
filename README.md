@@ -42,10 +42,16 @@ organisation's own workers).
   - a possible-duplicate check before adding someone (same name, or same date of birth with the same first or last name)
   - cases (one activity type per case): open or waitlist, start, close with a reason, reopen, assign a worker
   - merge a duplicate record into the one to keep (admins): its cases move across
+  - sessions on a case: when, how long, contact method, outcome (attended, did not attend, cancelled), worker, with an optional note
+  - case notes: written once and never edited or deleted (the database refuses it); a correction is a new note linked to the one it corrects
   - contact details only for members whose role includes them; restricted clients only for admins and workers on one of their cases
   - every view, search and change audited; personal values stay in the database audit table and out of the log stream
   - CSnet staff who configure an organisation can't see its clients unless they're also members of it
-  Client records aren't available to AI tools yet: that needs a decision on AI access to personal information.
+- **Members** (organisation admins): add people by work email (they're linked when they first sign in), set worker or admin,
+  choose who sees contact details, switch people off. An organisation always keeps an active admin. A CSnet staff member can add
+  the first admin to an organisation that has none; after that only its admins manage members.
+- **Read-only AI tools for client records:** `csnet_search_clients`, `csnet_get_client` and `csnet_get_case` follow the same
+  access rules as the app. There are no AI tools that change client records, by decision (4 Dec 2026).
 - **Web app** for CSnet staff:
   - find an organisation
   - edit its lists and activity types: rename, reorder, add, switch off

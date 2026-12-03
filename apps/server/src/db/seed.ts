@@ -82,14 +82,19 @@ export async function seedDemoData(db: Db): Promise<void> {
  */
 async function seedClients(db: Db, orgId: string): Promise<void> {
   await withOrganisation(db, orgId, async (tx) => {
-    const member = async (key: string, name: string, role: string, contact: boolean) =>
+    const member = async (key: string, email: string, name: string, role: string, contact: boolean) =>
       (await tx.query<{ id: string }>(
-        `insert into org_members (org_id, subject, display_name, role, can_see_contact_details) values ($1, $2, $3, $4, $5) returning id`,
-        [orgId, `dev:${key}`, name, role, contact],
+        `insert into org_members (org_id, subject, email, display_name, role, can_see_contact_details) values ($1, $2, $3, $4, $5, $6) returning id`,
+        [orgId, `dev:${key}`, email, name, role, contact],
       ))[0]!.id;
-    const alex = await member('alex', 'Alex Rivera (test)', 'admin', true);
-    const lee = await member('lee', 'Lee Okafor (test)', 'worker', true);
-    await member('sam', 'Sam Lee (test)', 'worker', false);
+    const alex = await member('alex', 'alex.rivera@example.org', 'Alex Rivera (test)', 'admin', true);
+    const lee = await member('lee', 'lee.okafor@example.org', 'Lee Okafor (test)', 'worker', true);
+    await member('sam', 'sam.lee@example.org', 'Sam Lee (test)', 'worker', false);
+
+    const [contact] = await tx.query<{ id: string }>(`insert into lists (org_id, key, name) values ($1, 'contact_method', 'Contact method') returning id`, [orgId]);
+    for (const [index, [value, label]] of ([['face_to_face', 'Face to face'], ['phone', 'Phone'], ['video', 'Video call'], ['outreach', 'Outreach visit']] as const).entries()) {
+      await tx.query(`insert into list_items (org_id, list_id, value, label, sort_order) values ($1, $2, $3, $4, $5)`, [orgId, contact!.id, value, label, (index + 1) * 10]);
+    }
 
     const [language] = await tx.query<{ id: string }>(`insert into lists (org_id, key, name) values ($1, 'language', 'Main language') returning id`, [orgId]);
     for (const [index, [value, label]] of ([['english', 'English'], ['arabic', 'Arabic'], ['vietnamese', 'Vietnamese'], ['other', 'Other']] as const).entries()) {
@@ -120,10 +125,27 @@ async function seedClients(db: Db, orgId: string): Promise<void> {
         [orgId, `C-${String(n).padStart(6, '0')}`, first, last, preferred, dob, gender, `02 0000 010${n}`, `0400 000 10${n}`, `${first.toLowerCase()}.${last.toLowerCase()}@example.org`, JSON.stringify(custom), restricted],
       );
       if (first === 'Jordan') {
-        await tx.query(
-          `insert into cases (org_id, reference, client_id, activity_type_id, status, opened_on, worker_member_id) values ($1, 'K-000001', $2, $3, 'open', '2026-02-03', $4)`,
+        const [k1] = await tx.query<{ id: string }>(
+          `insert into cases (org_id, reference, client_id, activity_type_id, status, opened_on, worker_member_id) values ($1, 'K-000001', $2, $3, 'open', '2026-02-03', $4) returning id`,
           [orgId, c!.id, familySupport!.id, alex],
         );
+        const session = async (at: string, minutes: number, method: string, status: string, who: string) =>
+          (await tx.query<{ id: string }>(
+            `insert into sessions (org_id, case_id, started_at, duration_minutes, contact_method, status, worker_member_id, recorded_by_member_id)
+             values ($1, $2, $3, $4, $5, $6, $7, $7) returning id`,
+            [orgId, k1!.id, at, minutes, method, status, who],
+          ))[0]!.id;
+        const intake = await session('2026-02-03T13:00:00+11:00', 90, 'face_to_face', 'attended', lee);
+        await session('2026-11-20T10:00:00+11:00', 60, 'phone', 'attended', alex);
+        await session('2026-11-27T10:00:00+11:00', 60, 'face_to_face', 'did_not_attend', alex);
+        const note = async (at: string, who: string, body: string, sessionId: string | null, corrects: string | null = null) =>
+          (await tx.query<{ id: string }>(
+            `insert into case_notes (org_id, case_id, session_id, corrects_note_id, author_member_id, written_at, body) values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+            [orgId, k1!.id, sessionId, corrects, who, at, body],
+          ))[0]!.id;
+        const first = await note('2026-02-03T14:40:00+11:00', lee, 'Intake completed. Referred by the school wellbeing team. Family keen to start fortnightly visits.', intake);
+        await note('2026-02-03T15:10:00+11:00', lee, 'Correction: visits agreed as weekly, not fortnightly.', null, first);
+        await note('2026-11-27T11:15:00+11:00', alex, 'Did not attend the planned visit. Left a voicemail to rebook.', null);
         await tx.query(
           `insert into cases (org_id, reference, client_id, activity_type_id, status, opened_on, closed_on, closure_reason, worker_member_id)
            values ($1, 'K-000002', $2, $3, 'closed', '2025-05-14', '2025-08-29', 'Goals met', $4)`,

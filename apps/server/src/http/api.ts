@@ -13,7 +13,9 @@ import { getInstrument, listInstruments, proposeInstrumentActive, proposeInstrum
 import { exampleInstrument } from '../measure/format.js';
 import { CsnetOAuthProvider, SESSION_COOKIE, WEB_CLIENT_ID } from '../auth/oauthProvider.js';
 import { createClient, getClient, mergeClient, openCase, PossibleDuplicates, searchClients, updateCase, updateClient, workspace } from '../core/clients.js';
-import { caseUpdateInput, clientUpdateInput, mergeInput, newCaseInput, newClientInput } from '../core/clientSchemas.js';
+import { caseUpdateInput, clientUpdateInput, memberUpdateInput, mergeInput, newCaseInput, newClientInput, newMemberInput, newNoteInput, newSessionInput, sessionUpdateInput } from '../core/clientSchemas.js';
+import { addNote, getCase, recordSession, updateSession } from '../core/caseWork.js';
+import { addMember, listMembers, updateMember } from '../core/members.js';
 
 /** Every state-changing request from the web app carries this header. A cross-site form can't set it. */
 export const CSRF_HEADER = 'x-csnet-request';
@@ -181,6 +183,17 @@ export function apiRouter(db: Db, config: Config, provider: CsnetOAuthProvider):
     '/organisations/:org/cases/:id',
     handle(async (req) => ({ case: await updateCase(db, req.actor!, await resolveOrganisation(db, String(req.params.org)), String(req.params.id), caseUpdateInput.parse(req.body)) })),
   );
+
+  const orgOf = (req: { params: Record<string, unknown> }) => resolveOrganisation(db, String(req.params.org));
+
+  router.get('/organisations/:org/cases/:id', handle(async (req) => getCase(db, req.actor!, await orgOf(req), String(req.params.id))));
+  router.post('/organisations/:org/cases/:id/sessions', handle(async (req) => recordSession(db, req.actor!, await orgOf(req), String(req.params.id), newSessionInput.parse(req.body))));
+  router.post('/organisations/:org/sessions/:id', handle(async (req) => updateSession(db, req.actor!, await orgOf(req), String(req.params.id), sessionUpdateInput.parse(req.body))));
+  router.post('/organisations/:org/cases/:id/notes', handle(async (req) => addNote(db, req.actor!, await orgOf(req), String(req.params.id), newNoteInput.parse(req.body))));
+
+  router.get('/organisations/:org/members', handle(async (req) => listMembers(db, req.actor!, await orgOf(req))));
+  router.post('/organisations/:org/members', handle(async (req) => addMember(db, req.actor!, await orgOf(req), newMemberInput.parse(req.body))));
+  router.post('/organisations/:org/members/:id', handle(async (req) => updateMember(db, req.actor!, await orgOf(req), String(req.params.id), memberUpdateInput.parse(req.body))));
 
   router.get('/instrument-example', handle(async () => ({ definition: exampleInstrument })));
 

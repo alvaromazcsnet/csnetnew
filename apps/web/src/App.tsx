@@ -8,6 +8,7 @@ import { ActivityTypesPage } from './pages/ActivityTypesPage';
 import { InstrumentsPage } from './pages/InstrumentsPage';
 import { ListsPage } from './pages/ListsPage';
 import { ClientsPage } from './clients/ClientsPage';
+import { MembersPage } from './pages/MembersPage';
 import { SignIn } from './pages/SignIn';
 
 type Me = { name: string; email: string };
@@ -91,6 +92,7 @@ function Shell({ me }: { me: Me }) {
               <h1>{current.data.organisation.name}</h1>
               <nav className="tabs" aria-label="Sections">
                 <NavLink to={`/o/${org}/clients`}>Clients</NavLink>
+                <NavLink to={`/o/${org}/members`}>Members</NavLink>
                 <NavLink to={`/o/${org}/lists`}>Lists</NavLink>
                 <NavLink to={`/o/${org}/activity-types`}>Activity types</NavLink>
                 <NavLink to={`/o/${org}/instruments`}>Measures</NavLink>
@@ -102,6 +104,7 @@ function Shell({ me }: { me: Me }) {
               <Route path="activity-types" element={<ActivityTypesPage configuration={current.data} onChanged={current.reload} />} />
               <Route path="instruments/:key?" element={<InstrumentsPage organisation={current.data.organisation} />} />
               <Route path="activity" element={<ActivityPage org={org} />} />
+              <Route path="members" element={<MembersPage organisation={current.data.organisation} />} />
               <Route path="clients/*" element={<ClientsPage organisation={current.data.organisation} />} />
               <Route path="*" element={<Navigate to="lists" replace />} />
             </Routes>
