@@ -12,6 +12,8 @@ import { activityTypeChangeInput, changeId, configKey, instrumentActiveInput, in
 import { getInstrument, listInstruments, proposeInstrumentActive, proposeInstrumentPublish, proposeInstrumentSave, tryInstrument } from '../core/instruments.js';
 import { exampleInstrument } from '../measure/format.js';
 import { CsnetOAuthProvider, SESSION_COOKIE, WEB_CLIENT_ID } from '../auth/oauthProvider.js';
+import { createClient, getClient, mergeClient, openCase, PossibleDuplicates, searchClients, updateCase, updateClient, workspace } from '../core/clients.js';
+import { caseUpdateInput, clientUpdateInput, mergeInput, newCaseInput, newClientInput } from '../core/clientSchemas.js';
 
 /** Every state-changing request from the web app carries this header. A cross-site form can't set it. */
 export const CSRF_HEADER = 'x-csnet-request';
@@ -143,6 +145,43 @@ export function apiRouter(db: Db, config: Config, provider: CsnetOAuthProvider):
     }),
   );
 
+  // ---------- clients and cases: for members of the organisation only (see core/clients.ts) ----------
+
+  router.get(
+    '/organisations/:org/clients-workspace',
+    handle(async (req) => workspace(db, req.actor!, await resolveOrganisation(db, String(req.params.org)))),
+  );
+  router.get(
+    '/organisations/:org/clients',
+    handle(async (req) => searchClients(db, req.actor!, await resolveOrganisation(db, String(req.params.org)), z.string().max(200).default('').parse(req.query.search))),
+  );
+  router.post(
+    '/organisations/:org/clients',
+    handle(async (req) => ({ client: await createClient(db, req.actor!, await resolveOrganisation(db, String(req.params.org)), newClientInput.parse(req.body)) })),
+  );
+  router.get(
+    '/organisations/:org/clients/:id',
+    handle(async (req) => ({ client: await getClient(db, req.actor!, await resolveOrganisation(db, String(req.params.org)), String(req.params.id)) })),
+  );
+  router.post(
+    '/organisations/:org/clients/:id',
+    handle(async (req) => ({ client: await updateClient(db, req.actor!, await resolveOrganisation(db, String(req.params.org)), String(req.params.id), clientUpdateInput.parse(req.body)) })),
+  );
+  router.post(
+    '/organisations/:org/clients/:id/merge',
+    handle(async (req) => ({
+      client: await mergeClient(db, req.actor!, await resolveOrganisation(db, String(req.params.org)), String(req.params.id), mergeInput.parse(req.body).intoClientId),
+    })),
+  );
+  router.post(
+    '/organisations/:org/clients/:id/cases',
+    handle(async (req) => ({ case: await openCase(db, req.actor!, await resolveOrganisation(db, String(req.params.org)), String(req.params.id), newCaseInput.parse(req.body)) })),
+  );
+  router.post(
+    '/organisations/:org/cases/:id',
+    handle(async (req) => ({ case: await updateCase(db, req.actor!, await resolveOrganisation(db, String(req.params.org)), String(req.params.id), caseUpdateInput.parse(req.body)) })),
+  );
+
   router.get('/instrument-example', handle(async () => ({ definition: exampleInstrument })));
 
   router.post('/changes/instrument', handle(async (req) => proposeInstrumentSave(db, req.actor!, instrumentSaveInput.parse(req.body), previewOptions)));
@@ -167,6 +206,10 @@ export function apiRouter(db: Db, config: Config, provider: CsnetOAuthProvider):
   router.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
     if (error instanceof ZodError) {
       res.status(400).json({ error: error.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ') });
+      return;
+    }
+    if (error instanceof PossibleDuplicates) {
+      res.status(409).json({ error: error.message, code: 'possible_duplicates', matches: error.matches, hidden: error.hidden });
       return;
     }
     if (error instanceof UserError) {

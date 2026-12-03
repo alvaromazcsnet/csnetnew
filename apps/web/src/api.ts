@@ -81,10 +81,62 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly body: Record<string, unknown> = {},
   ) {
     super(message);
   }
 }
+
+// ---------- clients and cases (members of the organisation only) ----------
+
+export type FieldValue = string | number | boolean | null;
+export type ClientField = { key: string; label: string; type: 'text' | 'number' | 'date' | 'yes_no' | 'choice'; required: boolean; options: { value: string; label: string }[] };
+export type Member = { id: string; role: 'worker' | 'admin'; displayName: string; canSeeContactDetails: boolean };
+export type Workspace = { member: Member; fields: ClientField[]; genders: { value: string; label: string }[]; activityTypes: { key: string; name: string }[]; members: { id: string; name: string }[] };
+export type ClientSummary = { id: string; reference: string; firstName: string; lastName: string; preferredName: string | null; dateOfBirth: string | null; restricted: boolean };
+export type Case = {
+  id: string;
+  reference: string;
+  activityType: { key: string; name: string };
+  status: 'waitlist' | 'open' | 'closed';
+  openedOn: string;
+  closedOn: string | null;
+  closureReason: string | null;
+  worker: { id: string; name: string } | null;
+  version: number;
+};
+export type Client = ClientSummary & {
+  dateOfBirthEstimated: boolean;
+  gender: string | null;
+  genderLabel: string | null;
+  canSeeContactDetails: boolean;
+  phone: string | null;
+  mobile: string | null;
+  email: string | null;
+  custom: Record<string, FieldValue>;
+  status: 'active' | 'merged';
+  mergedInto: { id: string; reference: string } | null;
+  version: number;
+  cases: Case[];
+};
+export type ClientInput = {
+  firstName?: string;
+  lastName?: string;
+  preferredName?: string | null;
+  dateOfBirth?: string | null;
+  dateOfBirthEstimated?: boolean;
+  gender?: string | null;
+  phone?: string | null;
+  mobile?: string | null;
+  email?: string | null;
+  custom?: Record<string, FieldValue>;
+  restricted?: boolean;
+};
+export type CaseAction =
+  | { action: 'close'; version: number; closedOn: string; reason: string }
+  | { action: 'reopen'; version: number }
+  | { action: 'start'; version: number }
+  | { action: 'assign'; version: number; workerMemberId: string | null };
 
 /** Called when the session has ended, so the app can show the sign-in screen. */
 let onSignedOut: () => void = () => undefined;
@@ -101,7 +153,7 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown):
   });
   const data = (await response.json().catch(() => ({}))) as { error?: string };
   if (response.status === 401) onSignedOut();
-  if (!response.ok) throw new ApiError(data.error ?? `Request failed (${response.status}).`, response.status);
+  if (!response.ok) throw new ApiError(data.error ?? `Request failed (${response.status}).`, response.status, data as Record<string, unknown>);
   return data as T;
 }
 
@@ -126,5 +178,14 @@ export const api = {
   proposePublish: (organisation: string, key: string) => request<Preview>('POST', '/changes/instrument-publish', { organisation, key }),
   proposeInstrumentActive: (organisation: string, key: string, active: boolean) => request<Preview>('POST', '/changes/instrument-active', { organisation, key, active }),
   apply: (changeId: string) => request<{ changeId: string; applied: number; summary: string }>('POST', `/changes/${changeId}/apply`, {}),
+  clientsWorkspace: (slug: string) => request<Workspace>('GET', `/organisations/${org(slug)}/clients-workspace`),
+  searchClients: (slug: string, search: string) => request<{ clients: ClientSummary[] }>('GET', `/organisations/${org(slug)}/clients?search=${encodeURIComponent(search)}`),
+  client: (slug: string, id: string) => request<{ client: Client }>('GET', `/organisations/${org(slug)}/clients/${encodeURIComponent(id)}`),
+  createClient: (slug: string, input: ClientInput & { confirmedNotDuplicate?: boolean }) => request<{ client: Client }>('POST', `/organisations/${org(slug)}/clients`, input),
+  updateClient: (slug: string, id: string, input: ClientInput & { version: number }) => request<{ client: Client }>('POST', `/organisations/${org(slug)}/clients/${encodeURIComponent(id)}`, input),
+  mergeClient: (slug: string, id: string, intoClientId: string) => request<{ client: Client }>('POST', `/organisations/${org(slug)}/clients/${encodeURIComponent(id)}/merge`, { intoClientId }),
+  openCase: (slug: string, clientId: string, input: { activityTypeKey: string; status: 'waitlist' | 'open'; openedOn: string; workerMemberId?: string | null }) =>
+    request<{ case: Case }>('POST', `/organisations/${org(slug)}/clients/${encodeURIComponent(clientId)}/cases`, input),
+  updateCase: (slug: string, caseId: string, input: CaseAction) => request<{ case: Case }>('POST', `/organisations/${org(slug)}/cases/${encodeURIComponent(caseId)}`, input),
   cancel: (changeId: string) => request<{ cancelled: boolean }>('POST', `/changes/${changeId}/cancel`, {}),
 };

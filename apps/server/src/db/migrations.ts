@@ -282,6 +282,123 @@ grant select, insert, update on measure_instruments to csnet_app;
 grant select, insert on measure_instrument_versions to csnet_app;
 `,
   },
+  {
+    id: '004_clients_and_cases',
+    sql: /* sql */ `
+-- ---------- who works in each organisation ----------
+-- Client records belong to an organisation's own workers. CSnet staff who configure an organisation can't see its
+-- clients unless they're also members of it. subject matches staff_users.subject, so people can be added before
+-- they first sign in.
+create table org_members (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references organisations (id),
+  subject text not null,
+  display_name text not null check (length(display_name) between 1 and 200),
+  role text not null check (role in ('worker', 'admin')),
+  can_see_contact_details boolean not null default false,
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  unique (org_id, subject),
+  unique (org_id, id)
+);
+
+-- ---------- custom client fields, configured per organisation ----------
+create table client_fields (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references organisations (id),
+  key text not null check (key ~ '^[a-z][a-z0-9_]{1,59}$'),
+  label text not null check (length(label) between 1 and 200),
+  type text not null check (type in ('text', 'number', 'date', 'yes_no', 'choice')),
+  list_key text check (list_key ~ '^[a-z][a-z0-9_]{1,59}$'),
+  required boolean not null default false,
+  sort_order integer not null default 0,
+  active boolean not null default true,
+  version integer not null default 1,
+  unique (org_id, key),
+  check ((type = 'choice') = (list_key is not null))
+);
+
+-- ---------- clients ----------
+create table clients (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references organisations (id),
+  reference text not null,
+  first_name text not null check (length(first_name) between 1 and 100),
+  last_name text not null check (length(last_name) between 1 and 100),
+  preferred_name text check (length(preferred_name) <= 100),
+  date_of_birth date,
+  date_of_birth_estimated boolean not null default false,
+  gender text check (length(gender) <= 60),
+  phone text check (length(phone) <= 40),
+  mobile text check (length(mobile) <= 40),
+  email text check (length(email) <= 200),
+  custom jsonb not null default '{}' check (jsonb_typeof(custom) = 'object'),
+  -- Restricted clients are seen only by organisation admins and by workers on one of their cases.
+  restricted boolean not null default false,
+  status text not null default 'active' check (status in ('active', 'merged')),
+  merged_into uuid,
+  version integer not null default 1,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (org_id, reference),
+  unique (org_id, id),
+  foreign key (org_id, merged_into) references clients (org_id, id),
+  check ((status = 'merged') = (merged_into is not null))
+);
+create index clients_org_last_first on clients (org_id, lower(last_name), lower(first_name));
+create index clients_org_dob on clients (org_id, date_of_birth);
+
+-- ---------- cases (an activity of one activity type, for one client) ----------
+create table cases (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null,
+  reference text not null,
+  client_id uuid not null,
+  activity_type_id uuid not null references activity_types (id),
+  status text not null check (status in ('waitlist', 'open', 'closed')),
+  opened_on date not null,
+  closed_on date,
+  closure_reason text check (length(closure_reason) between 1 and 500),
+  worker_member_id uuid,
+  version integer not null default 1,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (org_id, reference),
+  foreign key (org_id, client_id) references clients (org_id, id),
+  foreign key (org_id, worker_member_id) references org_members (org_id, id),
+  check ((status = 'closed') = (closed_on is not null and closure_reason is not null)),
+  check (closed_on is null or closed_on >= opened_on)
+);
+create index cases_org_client on cases (org_id, client_id);
+
+-- Readable, per-organisation reference numbers (C-000001, K-000001).
+create table org_counters (
+  org_id uuid not null references organisations (id),
+  name text not null,
+  value integer not null default 0,
+  primary key (org_id, name)
+);
+
+alter table org_members enable row level security;
+alter table org_members force row level security;
+create policy organisation_only on org_members using (org_id = current_org_id()) with check (org_id = current_org_id());
+alter table client_fields enable row level security;
+alter table client_fields force row level security;
+create policy organisation_only on client_fields using (org_id = current_org_id()) with check (org_id = current_org_id());
+alter table clients enable row level security;
+alter table clients force row level security;
+create policy organisation_only on clients using (org_id = current_org_id()) with check (org_id = current_org_id());
+alter table cases enable row level security;
+alter table cases force row level security;
+create policy organisation_only on cases using (org_id = current_org_id()) with check (org_id = current_org_id());
+alter table org_counters enable row level security;
+alter table org_counters force row level security;
+create policy organisation_only on org_counters using (org_id = current_org_id()) with check (org_id = current_org_id());
+
+-- No delete on any of them: records are closed, merged or switched off, never removed.
+grant select, insert, update on org_members, client_fields, clients, cases, org_counters to csnet_app;
+`,
+  },
 ];
 
 export async function migrate(db: Db): Promise<string[]> {

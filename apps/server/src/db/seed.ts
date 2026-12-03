@@ -14,6 +14,7 @@ export const demo = {
   devStaff: [
     { key: 'alex', email: 'alex.rivera@example.org', displayName: 'Alex Rivera (test)' },
     { key: 'lee', email: 'lee.okafor@example.org', displayName: 'Lee Okafor (test)' },
+    { key: 'sam', email: 'sam.lee@example.org', displayName: 'Sam Lee (test)' },
   ],
 };
 
@@ -69,5 +70,67 @@ export async function seedDemoData(db: Db): Promise<void> {
       `insert into measure_instrument_versions (org_id, instrument_id, version, definition, published_by) values ($1, $2, 1, $3, 'demo data')`,
       [ids.template!, instrument!.id, definition],
     );
+  });
+
+  await seedClients(db, ids.harbourside!);
+}
+
+/**
+ * Harbourside's workers, client fields, and a few made-up clients and cases.
+ *   alex: admin, sees contact details    lee: worker, sees contact details    sam: worker, no contact details
+ * Nobody is a member of the other organisations, so their clients can't be seen by anyone yet.
+ */
+async function seedClients(db: Db, orgId: string): Promise<void> {
+  await withOrganisation(db, orgId, async (tx) => {
+    const member = async (key: string, name: string, role: string, contact: boolean) =>
+      (await tx.query<{ id: string }>(
+        `insert into org_members (org_id, subject, display_name, role, can_see_contact_details) values ($1, $2, $3, $4, $5) returning id`,
+        [orgId, `dev:${key}`, name, role, contact],
+      ))[0]!.id;
+    const alex = await member('alex', 'Alex Rivera (test)', 'admin', true);
+    const lee = await member('lee', 'Lee Okafor (test)', 'worker', true);
+    await member('sam', 'Sam Lee (test)', 'worker', false);
+
+    const [language] = await tx.query<{ id: string }>(`insert into lists (org_id, key, name) values ($1, 'language', 'Main language') returning id`, [orgId]);
+    for (const [index, [value, label]] of ([['english', 'English'], ['arabic', 'Arabic'], ['vietnamese', 'Vietnamese'], ['other', 'Other']] as const).entries()) {
+      await tx.query(`insert into list_items (org_id, list_id, value, label, sort_order) values ($1, $2, $3, $4, $5)`, [orgId, language!.id, value, label, (index + 1) * 10]);
+    }
+    const fields: [string, string, string, string | null, boolean][] = [
+      ['referral_source', 'Referral source', 'choice', 'referral_source', true],
+      ['main_language', 'Main language', 'choice', 'language', false],
+      ['interpreter_needed', 'Interpreter needed', 'yes_no', null, false],
+      ['school', 'School', 'text', null, false],
+    ];
+    for (const [index, [key, label, type, listKey, required]] of fields.entries()) {
+      await tx.query(`insert into client_fields (org_id, key, label, type, list_key, required, sort_order) values ($1, $2, $3, $4, $5, $6, $7)`, [orgId, key, label, type, listKey, required, (index + 1) * 10]);
+    }
+
+    const [familySupport] = await tx.query<{ id: string }>(`select id from activity_types where key = 'family_support'`);
+    const clients: [string, string, string | null, string, string, boolean, Record<string, unknown>][] = [
+      ['Jordan', 'Example', 'Jo', '1990-04-12', 'female', false, { referral_source: 'self', main_language: 'english' }],
+      ['Casey', 'Sample', null, '1985-09-03', 'male', true, { referral_source: 'gp' }],
+      ['Riley', 'Test', null, '2012-01-20', 'non_binary', false, { referral_source: 'school', school: 'Harbourside Primary (test)' }],
+    ];
+    let n = 0;
+    for (const [first, last, preferred, dob, gender, restricted, custom] of clients) {
+      n += 1;
+      const [c] = await tx.query<{ id: string }>(
+        `insert into clients (org_id, reference, first_name, last_name, preferred_name, date_of_birth, gender, phone, mobile, email, custom, restricted)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id`,
+        [orgId, `C-${String(n).padStart(6, '0')}`, first, last, preferred, dob, gender, `02 0000 010${n}`, `0400 000 10${n}`, `${first.toLowerCase()}.${last.toLowerCase()}@example.org`, JSON.stringify(custom), restricted],
+      );
+      if (first === 'Jordan') {
+        await tx.query(
+          `insert into cases (org_id, reference, client_id, activity_type_id, status, opened_on, worker_member_id) values ($1, 'K-000001', $2, $3, 'open', '2026-02-03', $4)`,
+          [orgId, c!.id, familySupport!.id, alex],
+        );
+        await tx.query(
+          `insert into cases (org_id, reference, client_id, activity_type_id, status, opened_on, closed_on, closure_reason, worker_member_id)
+           values ($1, 'K-000002', $2, $3, 'closed', '2025-05-14', '2025-08-29', 'Goals met', $4)`,
+          [orgId, c!.id, familySupport!.id, lee],
+        );
+      }
+    }
+    await tx.query(`insert into org_counters (org_id, name, value) values ($1, 'client', $2), ($1, 'case', 2)`, [orgId, n]);
   });
 }

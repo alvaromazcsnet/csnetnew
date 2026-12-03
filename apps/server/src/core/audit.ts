@@ -11,6 +11,8 @@ export type AuditEvent = {
   before?: unknown;
   after?: unknown;
   detail?: unknown;
+  /** Client and case records: before and after values stay in the audit table and are left out of the log line. */
+  personal?: boolean;
 };
 
 /**
@@ -36,7 +38,9 @@ export async function audit(sql: Sql, event: AuditEvent): Promise<void> {
       json(event.detail),
     ],
   );
-  log({ type: 'audit', ...event, actor: event.actor ? { subject: event.actor.subject, email: event.actor.email, clientId: event.actor.clientId } : undefined });
+  const { personal, ...rest } = event;
+  const line = personal ? { ...rest, before: undefined, after: undefined, detail: undefined } : rest;
+  log({ type: 'audit', ...line, actor: event.actor ? { subject: event.actor.subject, email: event.actor.email, clientId: event.actor.clientId } : undefined });
 }
 
 function json(value: unknown): string | null {

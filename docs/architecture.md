@@ -50,6 +50,10 @@ Express app ── bearer check ── rate limit (per connection) ── MCP se
 | Token store | Postgres tables, hashed | Survives restarts and works across instances. |
 | Staff sign-in | Microsoft Entra ID (OIDC, PKCE, nonce) | CSnet staff already have Microsoft accounts. Access is limited by tenant and group. |
 | Deletes | None: switch off instead | History and reporting keep working, and mistakes can be undone. |
+| Client access | Organisation membership (`org_members`), keyed by sign-in subject | Client records belong to the organisation's workers. CSnet staff configure organisations but don't see their clients unless added as members. |
+| Restricted clients | Admins, plus workers on one of the client's cases; hidden (not found) from everyone else | Matches how restricted access is used today, and doesn't reveal that a hidden record exists. The duplicate check counts hidden matches without naming them. |
+| Client changes | Direct, with version checks and audit | Data entry happens all day; preview-then-apply stays for configuration, where one change affects everyone. |
+| Personal data in logs | Before and after values only in the database audit table | Log streams (CloudWatch) are copied and kept more widely than the database. |
 
 ## Hosting (proposed)
 
@@ -69,10 +73,13 @@ Express app ── bearer check ── rate limit (per connection) ── MCP se
 - [ ] Security review / penetration test of the sign-in and MCP endpoints.
 - [ ] Decide how long audit records are kept, and back them up.
 - [ ] Monitoring: alarms on 5xx errors, refused sign-ins and replayed refresh tokens (`connection.revoked`).
-- [ ] Privacy assessment before any client personal data is stored. The configuration slice holds none.
+- [ ] Privacy assessment before any real client personal data is stored. The clients slice runs on made-up data only.
+- [ ] Member management: adding and removing organisation members and setting roles (members are seeded for now).
+- [ ] Client field configuration: editing an organisation's client fields through preview and apply (seeded for now).
+- [ ] Decide whether and how AI tools may read or change client records.
 
 ## Next slices
 
 1. Measures: bring in the CSnet Measure visual builder and document importer (the engine core is in `apps/server/src/measure`).
-2. Clients and case work: the core case management model, with organisation users (not just CSnet staff).
+2. Case work on top of clients and cases: sessions, case notes, plans and goals, documents (the >90% features), then member management.
 3. Templates: switch on a new organisation from a template in one step.

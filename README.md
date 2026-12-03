@@ -4,7 +4,8 @@ The new CSnet platform: a modern, multi-organisation case management system that
 organisations build out themselves. It's designed for AI from the start: everything staff can do in the app, an AI
 assistant can also do through the same rules, previews and audit trail.
 
-This repository starts with the first slice: **configuring client organisations**.
+It has two slices so far: **configuring client organisations** (for CSnet staff) and **clients and cases** (for each
+organisation's own workers).
 
 | | |
 |---|---|
@@ -36,6 +37,15 @@ This repository starts with the first slice: **configuring client organisations*
   - "Try it" scoring with made-up answers
   - copying a measure to other organisations as a draft
   - AI tools, so Claude can turn a questionnaire document into a measure for you to review
+- **Clients and cases**, for each organisation's own workers (members), in the web app:
+  - find a client by name or client number; add and edit clients, including the organisation's own client fields
+  - a possible-duplicate check before adding someone (same name, or same date of birth with the same first or last name)
+  - cases (one activity type per case): open or waitlist, start, close with a reason, reopen, assign a worker
+  - merge a duplicate record into the one to keep (admins): its cases move across
+  - contact details only for members whose role includes them; restricted clients only for admins and workers on one of their cases
+  - every view, search and change audited; personal values stay in the database audit table and out of the log stream
+  - CSnet staff who configure an organisation can't see its clients unless they're also members of it
+  Client records aren't available to AI tools yet: that needs a decision on AI access to personal information.
 - **Web app** for CSnet staff:
   - find an organisation
   - edit its lists and activity types: rename, reorder, add, switch off
@@ -56,6 +66,8 @@ npm run dev
 
 It starts on http://localhost:3000 with an embedded Postgres in `apps/server/.data/`, made-up demo organisations, and
 development sign-in, where you pick a made-up test staff member. No Microsoft setup is needed.
+In Harbourside's Clients tab: Alex is an admin, Lee a worker, and Sam a worker whose role leaves out contact details.
+Nobody is a member of the other demo organisations.
 
 To use the web app at the same address, build it once with `npm run build -w @csnet2/web`. For hot reload while working
 on the screens, run the server with `PUBLIC_BASE_URL=http://localhost:5173` in `apps/server/.env`, run `npm run dev:web`

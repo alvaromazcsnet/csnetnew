@@ -826,3 +826,144 @@ textarea.code {
     width: 64px;
   }
 }
+
+/* ---------- clients ---------- */
+
+select,
+input[type='date'],
+input[type='tel'],
+input[type='email'] {
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  padding: 6px 10px;
+  min-height: 36px;
+  width: 100%;
+}
+select:focus-visible,
+input[type='date']:focus-visible,
+input[type='tel']:focus-visible,
+input[type='email']:focus-visible {
+  border-color: var(--blue);
+}
+.client-form {
+  display: grid;
+  gap: 16px;
+}
+.client-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.client-form legend {
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 16px;
+  align-items: end;
+}
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  font-size: var(--t-body);
+}
+label.check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ink);
+}
+.section-title {
+  font-size: 1rem;
+  margin: 0 0 10px;
+}
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 20px;
+  margin: 0;
+}
+.facts dt {
+  color: var(--muted);
+}
+.facts dd {
+  margin: 0;
+}
+.cases {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.cases > li {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  padding: 10px 12px;
+  display: grid;
+  gap: 8px;
+}
+.case-line {
+  display: grid;
+  grid-template-columns: 1fr minmax(150px, 200px) auto;
+  gap: 12px;
+  align-items: center;
+}
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+  padding: 12px;
+  margin-bottom: 12px;
+  background: var(--canvas);
+  border-radius: var(--radius-small);
+}
+.inline-form label {
+  min-width: 150px;
+}
+.link-row {
+  display: grid;
+  gap: 1px;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+.link-row:hover {
+  background: #efe7df;
+}
+.link-row:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+@media (max-width: 860px) {
+  .case-line {
+    grid-template-columns: 1fr;
+  }
+  .facts {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .facts dd {
+    margin-bottom: 8px;
+  }
+}
+.tabs {
+  overflow-x: auto;
+  white-space: nowrap;
+  flex-wrap: nowrap;
+}
